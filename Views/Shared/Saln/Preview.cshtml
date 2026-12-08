@@ -1,0 +1,844 @@
+﻿@* The filled 2025 SALN Form drawn on 8.5 × 13 in sheets, like a PDF viewer: zoom, print / save as PDF, download the Word file. *@
+@using Erms.Models.Entities
+@model SalnPreviewViewModel
+@{
+    Layout = null;
+    ViewData["Title"] = "SALN preview";
+    var s = Model.Saln;
+    var d = Model.Declarant;
+    var totals = SalnTotals.Of(s);
+    const string NA = "N/A";
+    string Money(decimal v) => SalnWordExporter.Money(v);
+    string? Amount(decimal? v) => v is decimal x ? SalnWordExporter.Money(x) : null;
+    string LongDate(DateOnly v) => SalnWordExporter.LongDate(v);
+    string? Upper(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim().ToUpperInvariant();
+    var joint = s.FilingType == SalnFilingTypes.Joint;
+    var otherSpouses = s.OtherSpouses?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
+    var asOfText = s.ComplianceType == SalnCompliance.Annual
+        ? $"December 31, {s.AsOfDate.Year}"
+        : LongDate(s.AsOfDate);
+
+    // Rows to draw: the items, then blank rows up to the form's own count.
+    static int Blank(int count, int formRows) => Math.Max(0, formRows - Math.Max(count, 1));
+}
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <partial name="_Head" />
+    <style>
+        @@page {
+            size: 8.5in 13in;
+            margin: 0;
+        }
+
+        .sl-page {
+            box-sizing: border-box;
+            width: 8.5in;
+            min-height: 13in;
+            padding: 0.28in 0.3in 0.62in 0.36in;
+            font-family: "Bookman Old Style", "URW Bookman", "URW Bookman L", "TeX Gyre Bonum", Bookman, Georgia, serif;
+            font-size: 9pt;
+            line-height: 1.25;
+            color: #000;
+            background: #fff;
+            overflow: visible;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+
+            .sl-page * {
+                box-sizing: border-box;
+            }
+
+        .sl-meta {
+            text-align: right;
+            font-size: 6.5pt;
+            line-height: 1.3;
+        }
+
+        .sl-title {
+            margin-top: 0.12in;
+            text-align: center;
+            font-size: 11.5pt;
+            font-weight: 700;
+        }
+
+        .sl-sub {
+            text-align: center;
+            font-size: 7.5pt;
+        }
+
+        .sl-h {
+            margin-top: 0.12in;
+            text-align: center;
+            font-size: 8pt;
+            font-weight: 700;
+        }
+
+        .sl-hu {
+            margin-top: 0.14in;
+            text-align: center;
+            font-size: 8.5pt;
+            font-weight: 700;
+            text-decoration: underline;
+        }
+
+        .sl-note {
+            text-align: center;
+            font-size: 6.8pt;
+            font-style: italic;
+        }
+
+        .sl-b {
+            font-weight: 700;
+        }
+
+        .sl-i {
+            font-style: italic;
+        }
+
+        .sl-small {
+            font-size: 8pt;
+        }
+
+        .sl-rule {
+            margin: 0.1in 0;
+            border-top: 3px solid #000;
+        }
+
+        .sl-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            gap: 0.05in 0.3in;
+        }
+
+            .sl-row.sl-center {
+                justify-content: center;
+            }
+
+        .sl-opt {
+            display: inline-flex;
+            align-items: baseline;
+            gap: 0.05in;
+            font-style: italic;
+            font-size: 8.5pt;
+        }
+
+        .sl-line {
+            display: inline-block;
+            min-width: 0.95in;
+            border-bottom: 1px solid #000;
+            padding: 0 0.04in;
+            text-align: center;
+            font-style: normal;
+            font-weight: 700;
+            line-height: 1.2;
+        }
+
+            .sl-line.sl-short {
+                min-width: 0.5in;
+            }
+
+            .sl-line.sl-wide {
+                min-width: 3.4in;
+                text-align: left;
+            }
+
+        /* Wingdings-style box (❑) and ticked box (☑) */
+        .sl-box {
+            position: relative;
+            display: inline-block;
+            flex: none;
+            width: 9px;
+            height: 9px;
+            border: 1px solid #000;
+            box-shadow: 1.5px 1.5px 0 #000;
+            transform: translateY(1px);
+            background: #fff;
+        }
+
+            .sl-box.on::after {
+                content: "";
+                position: absolute;
+                left: 2px;
+                top: -1px;
+                width: 3.5px;
+                height: 7px;
+                border: solid #000;
+                border-width: 0 1.6px 1.6px 0;
+                transform: rotate(45deg);
+            }
+
+        .sl-people {
+            display: grid;
+            grid-template-columns: 0.94in 1.14in 1.43in 0.62in 0.19in 1.37in minmax(0, 1fr);
+            column-gap: 0.04in;
+            row-gap: 0.03in;
+            margin-top: 0.14in;
+            font-size: 7.5pt;
+            align-items: end;
+        }
+
+            .sl-people .sl-lbl {
+                font-weight: 700;
+                font-size: 7.5pt;
+            }
+
+            .sl-people .sl-v {
+                min-height: 0.17in;
+                border-bottom: 1px solid #000;
+                text-align: center;
+                font-weight: 700;
+                font-size: 8pt;
+                overflow-wrap: anywhere;
+            }
+
+                .sl-people .sl-v.sl-left {
+                    text-align: left;
+                    font-weight: 400;
+                }
+
+            .sl-people .sl-cap {
+                text-align: center;
+                font-size: 7pt;
+            }
+
+        .sl-gap {
+            height: 0.1in;
+            grid-column: 1 / -1;
+        }
+
+        .sl-kids {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 2.1in;
+            column-gap: 0.55in;
+            row-gap: 0.06in;
+            margin: 0.08in 0.12in 0;
+        }
+
+            .sl-kids .sl-head {
+                text-align: center;
+                font-weight: 700;
+                font-size: 7.5pt;
+            }
+
+            .sl-kids .sl-v {
+                min-height: 0.18in;
+                border-bottom: 1px solid #000;
+                text-align: center;
+                font-weight: 700;
+                font-size: 9pt;
+            }
+
+        .sl-tbl {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            margin-top: 0.04in;
+        }
+
+            .sl-tbl th, .sl-tbl td {
+                border: 1px solid #000;
+                padding: 1px 3px;
+                vertical-align: middle;
+                overflow-wrap: anywhere;
+            }
+
+            .sl-tbl th {
+                background: #bfbfbf;
+                font-size: 7pt;
+                font-weight: 700;
+                text-align: center;
+                line-height: 1.2;
+            }
+
+                .sl-tbl th small {
+                    display: block;
+                    font-size: 5.5pt;
+                    font-weight: 400;
+                }
+
+            .sl-tbl td {
+                height: 0.24in;
+                font-size: 7.5pt;
+            }
+
+            .sl-tbl tbody tr:first-child td {
+                border-top-width: 2.5px;
+            }
+
+            .sl-tbl .sl-num {
+                text-align: right;
+                font-variant-numeric: tabular-nums;
+                white-space: nowrap;
+            }
+
+            .sl-tbl .sl-mid {
+                text-align: center;
+            }
+
+            .sl-tbl.sl-big td {
+                font-size: 8.5pt;
+            }
+
+        .sl-totals {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 1.62in;
+            column-gap: 0.06in;
+            font-size: 8.5pt;
+        }
+
+            .sl-totals .sl-lbl {
+                text-align: right;
+                font-weight: 700;
+                padding-top: 2px;
+            }
+
+            .sl-totals .sl-v {
+                border-bottom: 1px solid #000;
+                text-align: right;
+                font-weight: 700;
+                padding: 2px 3px 0;
+                font-variant-numeric: tabular-nums;
+            }
+
+                .sl-totals .sl-v.sl-thick {
+                    border-bottom-width: 3px;
+                }
+
+        .sl-section {
+            margin-top: 0.08in;
+            font-weight: 700;
+            font-size: 9pt;
+        }
+
+        .sl-check {
+            margin-top: 0.04in;
+            display: flex;
+            justify-content: center;
+            align-items: baseline;
+            gap: 0.06in;
+            font-style: italic;
+            font-size: 8.5pt;
+        }
+
+        .sl-para {
+            margin-top: 0.12in;
+            text-align: justify;
+            text-indent: 0.55in;
+            font-size: 9pt;
+            line-height: 1.6;
+        }
+
+        .sl-sign {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            column-gap: 0.45in;
+            margin-top: 0.28in;
+            font-size: 7.5pt;
+        }
+
+            .sl-sign .sl-sig {
+                border-top: 1px solid #000;
+                padding-top: 1px;
+                text-align: center;
+                font-style: italic;
+            }
+
+        .sl-ids {
+            display: grid;
+            grid-template-columns: 1.15in minmax(0, 1fr);
+            column-gap: 0.06in;
+            row-gap: 0.02in;
+            margin: 0.12in 0.12in 0;
+        }
+
+            .sl-ids .sl-v {
+                min-height: 0.15in;
+                border-bottom: 1px solid #000;
+                font-weight: 700;
+                padding: 0 2px;
+                overflow-wrap: anywhere;
+            }
+
+        .sl-oath {
+            margin-top: 0.3in;
+            text-align: justify;
+            text-indent: 0.3in;
+            font-size: 8.5pt;
+            line-height: 1.6;
+        }
+
+        .sl-officer {
+            width: 2.5in;
+            margin: 0.42in 0.9in 0 auto;
+            border-top: 1px solid #000;
+            text-align: center;
+            font-style: italic;
+            font-size: 8pt;
+        }
+
+        .sl-endnotes {
+            margin-top: 0.28in;
+            border-top: 1px solid #000;
+            padding-top: 0.04in;
+            width: 100%;
+            font-family: "Times New Roman", Times, serif;
+            font-size: 6.5pt;
+            line-height: 1.3;
+        }
+
+            .sl-endnotes p {
+                margin: 0;
+            }
+
+        .sl-foot {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0.3in;
+            text-align: center;
+            font-style: italic;
+            font-size: 10pt;
+        }
+
+        .sl-initial {
+            width: 1.35in;
+            margin: 0.35in 0 0 auto;
+            border-top: 1px solid #000;
+            text-align: center;
+            font-size: 6pt;
+            font-style: italic;
+        }
+
+        @@media print {
+            .sl-page {
+                min-height: 12.98in;
+            }
+        }
+    </style>
+</head>
+<body class="xp-viewer min-h-full bg-slate-600 font-sans antialiased">
+    <header class="xp-toolbar sticky top-0 z-20 border-b border-black/20 bg-brand-950 text-white shadow-lg">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-5">
+            <a href="@Model.BackUrl" class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-brand-100 transition hover:bg-white/10 hover:text-white">
+                @Icons.Render("chevron-left", "h-4 w-4")
+                <span class="hidden sm:inline">@Model.BackLabel</span>
+                <span class="sm:hidden">Back</span>
+            </a>
+
+            <div class="order-last flex min-w-0 basis-full items-center gap-3 sm:order-none sm:basis-auto sm:flex-1">
+                <span class="hidden h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/10 text-brand-100 sm:grid">@Icons.Render("scale", "h-5 w-5")</span>
+                <div class="min-w-0">
+                    <p class="truncate text-sm font-semibold">SALN · @d.FullName · as of @asOfText</p>
+                    <p class="truncate text-xs text-brand-300">2025 SALN Form · 8.5 × 13 in · @s.Status · @Model.FileName</p>
+                </div>
+            </div>
+
+            <div class="ml-auto flex items-center gap-2 sm:ml-0">
+                <div class="flex items-center rounded-lg bg-white/10 p-0.5" role="group" aria-label="Zoom">
+                    <button type="button" data-zoom="out" class="grid h-8 w-8 place-items-center rounded-md transition hover:bg-white/15" aria-label="Zoom out" title="Zoom out">
+                        <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14" /></svg>
+                    </button>
+                    <button type="button" data-zoom="fit" class="h-8 min-w-14 rounded-md px-1.5 text-xs font-semibold tabular-nums transition hover:bg-white/15" title="Fit to width" data-zoom-label>100%</button>
+                    <button type="button" data-zoom="in" class="grid h-8 w-8 place-items-center rounded-md transition hover:bg-white/15" aria-label="Zoom in" title="Zoom in">
+                        <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                    </button>
+                </div>
+                <button type="button" data-print class="inline-flex h-9 items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 text-sm font-semibold transition hover:bg-white/20" title="Print, or choose “Save as PDF” as the printer">
+                    <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><path d="M6 14h12v7H6z" /></svg>
+                    <span class="hidden md:inline">Print / Save as PDF</span>
+                </button>
+                <a href="@Model.DownloadUrl" class="inline-flex h-9 items-center gap-2 rounded-lg bg-gold-400 px-3 text-sm font-semibold text-brand-950 shadow-sm transition hover:bg-gold-300" download="@Model.FileName">
+                    @Icons.Render("download", "h-4 w-4")
+                    <span>Download <span class="hidden sm:inline">Word</span></span>
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <main id="pages" class="xp-pages flex flex-col items-center gap-3 px-3 py-6 sm:px-6" data-paper-width="816">
+        <p class="xp-note max-w-2xl text-center text-xs text-slate-200">
+            This is how the downloaded Word file prints on long bond paper (8.5 × 13 in). Check it, then use <strong>Download Word</strong>,
+            or <strong>Print / Save as PDF</strong> for a PDF copy. Sign it before the person administering the oath.
+        </p>
+
+        @* ============================================================ page 1 *@
+        <section class="xp-sheetwrap" aria-label="Page 1 of 2" data-page="1">
+            <div class="xp-page sl-page">
+                <div class="sl-meta">2025 SALN Form<br />Per CSC Resolution No. 2500632<br />Promulgated on 25 June 2025</div>
+                <div class="sl-title">SWORN STATEMENT OF ASSETS, LIABILITIES, AND NET WORTH</div>
+                <div class="sl-sub">(As required by R.A. No. 6713)</div>
+
+                <div class="sl-h">COMPLIANCE FOR:</div>
+                <div class="sl-row sl-center" style="margin-top:0.05in" data-compliance>
+                    <span class="sl-opt">
+                        <span class="sl-box @(s.ComplianceType == SalnCompliance.Assumption ? "on" : "")"></span> Assumption of office as of
+                        <span class="sl-line">@(s.ComplianceType == SalnCompliance.Assumption ? LongDate(s.AsOfDate) : "")</span>
+                    </span>
+                    <span class="sl-opt">
+                        <span class="sl-box @(s.ComplianceType == SalnCompliance.Annual ? "on" : "")"></span> Annual filing as of December 31,
+                        <span class="sl-line sl-short">@(s.ComplianceType == SalnCompliance.Annual ? s.AsOfDate.Year.ToString() : "")</span>
+                    </span>
+                    <span class="sl-opt">
+                        <span class="sl-box @(s.ComplianceType == SalnCompliance.Exit ? "on" : "")"></span> Exit as of
+                        <span class="sl-line">@(s.ComplianceType == SalnCompliance.Exit ? LongDate(s.AsOfDate) : "")</span>
+                    </span>
+                </div>
+                <div class="sl-rule"></div>
+
+                <div class="sl-people" data-people>
+                    <div class="sl-lbl">DECLARANT:</div>
+                    <div class="sl-v">@Upper(d.FamilyName)</div>
+                    <div class="sl-v">@Upper(d.Suffix is null ? d.FirstName : $"{d.FirstName} {d.Suffix}")</div>
+                    <div class="sl-v">@Upper(d.MiddleInitial)</div>
+                    <div></div>
+                    <div class="sl-lbl">POSITION:</div>
+                    <div class="sl-v sl-left">@s.DeclarantPosition</div>
+
+                    <div></div>
+                    <div class="sl-cap">(Family Name)</div>
+                    <div class="sl-cap">(First Name)</div>
+                    <div class="sl-cap">(M.I.)</div>
+                    <div></div>
+                    <div class="sl-lbl">AGENCY/OFFICE:</div>
+                    <div class="sl-v sl-left">@s.DeclarantAgency</div>
+
+                    <div style="grid-column: 1 / 6"></div>
+                    <div class="sl-lbl">OFFICE ADDRESS:</div>
+                    <div class="sl-v sl-left">@s.DeclarantAddress</div>
+
+                    <div class="sl-gap"></div>
+
+                    <div class="sl-lbl">SPOUSE:</div>
+                    <div class="sl-v">@Upper(s.SpouseFamilyName)</div>
+                    <div class="sl-v">@Upper(s.SpouseFirstName)</div>
+                    <div class="sl-v">@Upper(s.SpouseMiddleInitial)</div>
+                    <div></div>
+                    <div class="sl-lbl">POSITION:</div>
+                    <div class="sl-v sl-left">@s.SpousePosition</div>
+
+                    <div></div>
+                    <div class="sl-cap">(Family Name)</div>
+                    <div class="sl-cap">(First Name)</div>
+                    <div class="sl-cap">(M.I.)</div>
+                    <div></div>
+                    <div class="sl-lbl">AGENCY/OFFICE:<sup>i</sup></div>
+                    <div class="sl-v sl-left">@s.SpouseAgency</div>
+
+                    <div style="grid-column: 1 / 6"></div>
+                    <div class="sl-lbl">OFFICE ADDRESS:</div>
+                    <div class="sl-v sl-left">@s.SpouseOfficeAddress</div>
+                </div>
+
+                <div class="sl-small sl-b" style="margin-top:0.2in">SPOUSES, WHO ARE BOTH PUBLIC OFFICIALS OR EMPLOYEES, MAY FILE THE SALN JOINTLY OR SEPARATELY.</div>
+                <div class="sl-small sl-b" style="margin-top:0.04in">THE DECLARANT SHALL CHECK THE APPROPRIATE BOX</div>
+                <div class="sl-row" style="margin:0.04in 0 0 0.3in" data-filing>
+                    <span class="sl-opt"><span class="sl-box @(s.FilingType == SalnFilingTypes.Joint ? "on" : "")"></span> Joint Filing</span>
+                    <span class="sl-opt"><span class="sl-box @(s.FilingType == SalnFilingTypes.Separate ? "on" : "")"></span> Separate Filing</span>
+                    <span class="sl-opt"><span class="sl-box @(s.FilingType == SalnFilingTypes.NotApplicable ? "on" : "")"></span> Not Applicable</span>
+                </div>
+
+                <div class="sl-small sl-b" style="margin-top:0.14in">IF WITH MULTIPLE MARRIAGES, INDICATE NAME(S) OF SPOUSES, OTHERWISE CHECK THE “NOT APPLICABLE” BOX.</div>
+                <div class="sl-row" style="margin:0.05in 0 0 0.12in; gap: 0.05in 0.55in">
+                    <span class="sl-line sl-wide">@(otherSpouses.Length > 0 ? otherSpouses[0] : "")</span>
+                    <span class="sl-opt"><span class="sl-box @(s.OtherSpouses is null ? "on" : "")"></span> Not Applicable</span>
+                </div>
+                <div style="margin:0.05in 0 0 0.12in">
+                    <span class="sl-line sl-wide">@(otherSpouses.Length > 1 ? string.Join(", ", otherSpouses.Skip(1)) : "")</span>
+                </div>
+                <div class="sl-rule" style="margin-top:0.16in"></div>
+
+                <div class="sl-hu" style="margin-top:0.08in">UNMARRIED CHILDREN BELOW EIGHTEEN (18) YEARS OF AGE LIVING IN DECLARANT’S HOUSEHOLD</div>
+                <div class="sl-kids" data-children>
+                    <div class="sl-head">NAME OF CHILD</div>
+                    <div class="sl-head">AGE</div>
+                    @if (s.UnmarriedChildren.Count == 0)
+                    {
+                        <div class="sl-v">@NA</div>
+                        <div class="sl-v">@NA</div>
+                    }
+                    @foreach (var c in s.UnmarriedChildren)
+                    {
+                        <div class="sl-v">@c.Name</div>
+                        <div class="sl-v">@SalnService.AgeOn(c.DateOfBirth, s.AsOfDate)</div>
+                    }
+                    @for (var i = 0; i < Blank(s.UnmarriedChildren.Count, 3); i++)
+                    {
+                        <div class="sl-v"></div>
+                        <div class="sl-v"></div>
+                    }
+                </div>
+                <div class="sl-rule" style="margin-top:0.16in"></div>
+
+                <div class="sl-hu" style="margin-top:0.08in">ASSETS, LIABILITIES AND NETWORTH<sup>ii</sup></div>
+                <div class="sl-note">(Including those of the spouse and unmarried children below eighteen (18) years of age living in declarant’s household)<sup>iii</sup></div>
+                <div class="sl-section">1.&nbsp; ASSETS</div>
+                <div class="sl-section" style="margin-left:0.2in">a.&nbsp;&nbsp; Real Properties</div>
+
+                <table class="sl-tbl" data-real>
+                    <colgroup>
+                        <col style="width:0.94in" />
+                        <col style="width:1.06in" />
+                        <col style="width:1.56in" />
+                        <col style="width:0.81in" />
+                        <col style="width:1.06in" />
+                        <col style="width:0.55in" />
+                        <col style="width:0.7in" />
+                        <col />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th rowspan="2">DESCRIPTION<small>(e.g. lot, house and lot, condominium, and improvements)</small></th>
+                            <th rowspan="2">KIND<small>(e.g. residential, commercial, industrial, agricultural and mixed use)</small></th>
+                            <th rowspan="2">EXACT LOCATION</th>
+                            <th>ASSESSED VALUE</th>
+                            <th>CURRENT FAIR MARKET VALUE</th>
+                            <th colspan="2">ACQUISITION</th>
+                            <th rowspan="2">ACQUISITION COST</th>
+                        </tr>
+                        <tr>
+                            <th colspan="2"><small>(As found in the Tax Declaration of Real Property, if available)</small></th>
+                            <th>YEAR</th>
+                            <th>MODE</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (s.RealProperties.Count == 0)
+                        {
+                            <tr><td>@NA</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+                        }
+                        @foreach (var r in s.RealProperties)
+                        {
+                            <tr>
+                                <td>@r.Description</td>
+                                <td>@r.Kind</td>
+                                <td>@r.ExactLocation</td>
+                                <td class="sl-num">@Amount(r.AssessedValue)</td>
+                                <td class="sl-num">@Amount(r.CurrentFairMarketValue)</td>
+                                <td class="sl-mid">@r.AcquisitionYear</td>
+                                <td>@r.AcquisitionMode</td>
+                                <td class="sl-num">@Money(r.AcquisitionCost)</td>
+                            </tr>
+                        }
+                        @for (var i = 0; i < Blank(s.RealProperties.Count, 4); i++)
+                        {
+                            <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+                        }
+                    </tbody>
+                </table>
+                <div class="sl-totals" style="margin-top:0.03in">
+                    <div class="sl-lbl">Subtotal:</div>
+                    <div class="sl-v" data-total="real">@Money(totals.RealProperties)</div>
+                </div>
+
+                <div class="sl-section" style="margin-left:0.05in">b. Personal Properties</div>
+                <table class="sl-tbl sl-big" data-personal>
+                    <colgroup><col /><col style="width:1.2in" /><col style="width:1.62in" /></colgroup>
+                    <thead>
+                        <tr><th>DESCRIPTION</th><th>ACQUISITION YEAR</th><th>ACQUISITION COST/ AMOUNT</th></tr>
+                    </thead>
+                    <tbody>
+                        @if (s.PersonalProperties.Count == 0)
+                        {
+                            <tr><td>@NA</td><td></td><td></td></tr>
+                        }
+                        @foreach (var p in s.PersonalProperties)
+                        {
+                            <tr><td>@p.Description</td><td class="sl-mid">@p.YearAcquired</td><td class="sl-num">@Money(p.AcquisitionCost)</td></tr>
+                        }
+                        @for (var i = 0; i < Blank(s.PersonalProperties.Count, 6); i++)
+                        {
+                            <tr><td></td><td></td><td></td></tr>
+                        }
+                    </tbody>
+                </table>
+                <div class="sl-totals" style="margin-top:0.03in">
+                    <div class="sl-lbl">Subtotal:</div>
+                    <div class="sl-v" data-total="personal">@Money(totals.PersonalProperties)</div>
+                    <div class="sl-lbl">TOTAL ASSETS:</div>
+                    <div class="sl-v sl-thick" data-total="assets">@Money(totals.Assets)</div>
+                </div>
+
+                <div class="sl-initial">Signature/Initial of Declarant</div>
+                <div class="sl-foot">Page 1 of 2</div>
+            </div>
+            <p class="xp-caption mt-2 text-center text-xs text-slate-300">Page 1 of 2</p>
+        </section>
+
+        @* ============================================================ page 2 *@
+        <section class="xp-sheetwrap" aria-label="Page 2 of 2" data-page="2">
+            <div class="xp-page sl-page">
+                <div class="sl-section" style="margin-top:0">2.&nbsp; LIABILITIES</div>
+                <table class="sl-tbl sl-big" data-liabilities>
+                    <colgroup><col style="width:3.1in" /><col /><col style="width:1.62in" /></colgroup>
+                    <thead>
+                        <tr><th>NATURE</th><th>NAME OF CREDITORS</th><th>OUTSTANDING BALANCE</th></tr>
+                    </thead>
+                    <tbody>
+                        @if (s.Liabilities.Count == 0)
+                        {
+                            <tr><td>@NA</td><td></td><td></td></tr>
+                        }
+                        @foreach (var l in s.Liabilities)
+                        {
+                            <tr><td>@l.Nature</td><td>@l.NameOfCreditor</td><td class="sl-num">@Money(l.OutstandingBalance)</td></tr>
+                        }
+                        @for (var i = 0; i < Blank(s.Liabilities.Count, 4); i++)
+                        {
+                            <tr><td></td><td></td><td></td></tr>
+                        }
+                    </tbody>
+                </table>
+                <div class="sl-totals" style="margin-top:0.03in">
+                    <div class="sl-lbl">TOTAL LIABILITIES:</div>
+                    <div class="sl-v" data-total="liabilities">@Money(totals.Liabilities)</div>
+                    <div class="sl-lbl">NET WORTH: Total Assets less Total Liabilities =</div>
+                    <div class="sl-v sl-thick" data-total="net">@Money(totals.NetWorth)</div>
+                </div>
+
+                <div class="sl-hu" style="margin-top:0.3in">BUSINESS INTERESTS AND FINANCIAL CONNECTIONS</div>
+                <div class="sl-note">(of Declarant /Declarant’s spouse/ Unmarried Children Below Eighteen (18) years of Age Living in Declarant’s Household)</div>
+                <div class="sl-check" data-no-business><span class="sl-box @(s.HasBusinessInterests ? "" : "on")"></span> I/We do not have any business interest or financial connection.</div>
+                <table class="sl-tbl" data-business>
+                    <colgroup><col style="width:1.95in" /><col style="width:2.15in" /><col style="width:2.15in" /><col /></colgroup>
+                    <thead>
+                        <tr>
+                            <th>NAME OF ENTITY/BUSINESS ENTERPRISE</th>
+                            <th>BUSINESS ADDRESS</th>
+                            <th>NATURE OF BUSINESS INTEREST &amp;/OR FINANCIAL CONNECTION</th>
+                            <th>DATE OF ACQUISITION OF INTEREST OR CONNECTION</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @{
+                            List<SalnBusinessInterest> business = s.HasBusinessInterests ? s.BusinessInterests : [];
+                        }
+                        @foreach (var b in business)
+                        {
+                            <tr>
+                                <td>@b.NameOfEntity</td>
+                                <td>@b.BusinessAddress</td>
+                                <td>@b.NatureOfBusinessInterest</td>
+                                <td class="sl-mid">@(b.DateOfAcquisition is DateOnly acquired ? LongDate(acquired) : "")</td>
+                            </tr>
+                        }
+                        @for (var i = 0; i < Math.Max(0, 3 - business.Count); i++)
+                        {
+                            <tr><td></td><td></td><td></td><td></td></tr>
+                        }
+                    </tbody>
+                </table>
+
+                <div class="sl-hu" style="margin-top:0.3in">RELATIVES IN THE GOVERNMENT SERVICE</div>
+                <div class="sl-note">(Within the Fourth Degree of Consanguinity or Affinity. Include also Bilas, Balae and Inso<sup>iv</sup>)</div>
+                <div class="sl-check" data-no-relatives><span class="sl-box @(s.HasRelativesGov ? "" : "on")"></span> I/We do not know of any relative/s in the government service)</div>
+                <table class="sl-tbl" data-relatives>
+                    <colgroup><col style="width:2.15in" /><col style="width:1.5in" /><col style="width:1.25in" /><col /></colgroup>
+                    <thead>
+                        <tr><th>NAME OF RELATIVE</th><th>RELATIONSHIP</th><th>POSITION</th><th>NAME OF AGENCY/OFFICE AND ADDRESS</th></tr>
+                    </thead>
+                    <tbody>
+                        @{
+                            List<SalnRelativeGov> relatives = s.HasRelativesGov ? s.RelativesGov : [];
+                        }
+                        @foreach (var r in relatives)
+                        {
+                            <tr><td>@r.NameOfRelative</td><td>@r.Relationship</td><td>@r.Position</td><td>@r.NameOfAgencyOfficeAddress</td></tr>
+                        }
+                        @for (var i = 0; i < Math.Max(0, 5 - relatives.Count); i++)
+                        {
+                            <tr><td></td><td></td><td></td><td></td></tr>
+                        }
+                    </tbody>
+                </table>
+
+                <p class="sl-para" style="margin-top:0.32in">
+                    I hereby certify that these are true and correct statements of my assets, liabilities, net worth, business interests and financial
+                    connections, including those of my spouse and unmarried children below eighteen (18) years of age living in my household, and that to
+                    the best of my knowledge, the above-enumerated are names of my relatives in the government within the fourth civil degree of
+                    consanguinity or affinity.
+                </p>
+                <p class="sl-para">
+                    I hereby authorize the Ombudsman or his/her duly authorized representative to obtain and secure from all appropriate government
+                    agencies, including the Bureau of Internal Revenue such documents that may show my assets, liabilities, net worth, business interests
+                    and financial connections, to include those of my spouse and unmarried children below 18 years of age living with me in my household
+                    covering previous years to include the year I first assumed office in government.
+                </p>
+
+                <div class="sl-row" style="margin-top:0.2in; font-size:9pt" data-date>
+                    <span style="width:0.5in">Date:</span>
+                    <span class="sl-line" style="min-width:2.1in">@(s.DateAccomplished is DateOnly accomplished ? LongDate(accomplished) : "")</span>
+                </div>
+
+                <div class="sl-sign" data-ids>
+                    @foreach (var (who, idType, idNo, issued) in new[]
+                    {
+                        ("declarant", s.DeclarantIdType, s.DeclarantIdNo, s.DeclarantIdDateIssued),
+                        ("spouse", joint ? s.SpouseIdType : null, joint ? s.SpouseIdNo : null, joint ? s.SpouseIdDateIssued : null),
+                    })
+                    {
+                        <div data-id="@who">
+                            <div style="height:0.22in"></div>
+                            <div class="sl-sig">Signature of Declarant</div>
+                            <div class="sl-ids">
+                                <span>Government Issued ID:</span><span class="sl-v">@idType</span>
+                                <span>ID No.:</span><span class="sl-v">@idNo</span>
+                                <span>Date Issued:</span><span class="sl-v">@issued</span>
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                <p class="sl-oath">
+                    <strong>SUBSCRIBED AND SWORN</strong> to before me this ____ day of ________, affiant exhibiting to me the above-stated
+                    government-issued identification card.
+                </p>
+                <div class="sl-officer">(Person Administering Oath)</div>
+
+                <div class="sl-endnotes">
+                    <p><sup>i</sup> Position, Agency, and Address shall only be declared if the spouse is a public official or employee.</p>
+                    <p><sup>ii</sup> Additional sheets may be used by the declarant, if necessary.</p>
+                    <p><sup>iii</sup> Capital or paraphernal assets, and liabilities of the declarant’s spouse, and properties of children below 18 years of age and living in the declarant’s household shall be disclosed using the additional sheets provided.</p>
+                    <p><sup>iv</sup> <em>Balae</em> refers to the parent of one’s son or daughter-in-law; <em>Bilas</em> refers to a brother-in-law’s wife or sister-in-law’s husband; <em>Inso</em> refers to the appellation for the wife of an elder brother or male cousin.</p>
+                </div>
+                <div class="sl-foot">Page 2 of 2</div>
+            </div>
+            <p class="xp-caption mt-2 text-center text-xs text-slate-300">Page 2 of 2</p>
+        </section>
+    </main>
+
+    <script>
+        (() => {
+            const pagesEl = document.getElementById("pages");
+            const label = document.querySelector("[data-zoom-label]");
+            const paperWidth = parseFloat(pagesEl.dataset.paperWidth || "0");
+            const steps = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2];
+            let zoom = 1;
+
+            const fitZoom = () => paperWidth ? Math.max(0.2, (pagesEl.clientWidth - 24) / paperWidth) : 1;
+            const setZoom = z => {
+                zoom = Math.min(3, Math.max(0.2, z));
+                pagesEl.style.setProperty("--zoom", zoom.toFixed(3));
+                if (label) label.textContent = Math.round(zoom * 100) + "%";
+            };
+
+            document.addEventListener("click", e => {
+                const button = e.target.closest("[data-zoom]");
+                if (button) {
+                    const kind = button.dataset.zoom;
+                    if (kind === "fit") setZoom(fitZoom());
+                    else if (kind === "in") setZoom(steps.find(s => s > zoom + 0.001) ?? zoom * 1.25);
+                    else setZoom([...steps].reverse().find(s => s < zoom - 0.001) ?? zoom / 1.25);
+                }
+
+                if (e.target.closest("[data-print]")) window.print();
+            });
+
+            setZoom(Math.min(1, fitZoom()));
+            window.addEventListener("resize", () => { if (zoom > fitZoom()) setZoom(fitZoom()); });
+        })();
+    </script>
+</body>
+</html>

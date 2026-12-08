@@ -1,0 +1,272 @@
+@model StaffDirectoryViewModel
+@{
+    ViewData["Title"] = "Staff Profiling";
+    var q = Model.Query;
+
+    // Tab label, count and how its count badge looks when the tab is not selected.
+    var tabs = new (string Key, string Label, int Count, string LabelTone, string BadgeTone)[]
+    {
+        (StaffFilters.All, "All Employees", Model.AllCount, "text-slate-600", "bg-slate-100 text-slate-700"),
+        (StaffFilters.Teaching, "Teaching Positions", Model.TeachingCount, "text-slate-600", "bg-emerald-50 text-emerald-700"),
+        (StaffFilters.NonTeaching, "Non-Teaching Positions", Model.NonTeachingCount, "text-slate-600", "bg-sky-50 text-sky-700"),
+        (StaffFilters.Unassigned, "Unassigned Positions", Model.UnassignedCount, "text-slate-600", "bg-brand-50 text-brand-700"),
+        (StaffFilters.IncompletePds, "Incomplete PDS", Model.IncompletePdsCount, "text-rose-600", "bg-rose-500 text-white"),
+        (StaffFilters.Inactive, "Inactive / Separated", Model.InactiveCount, "text-slate-500", "bg-slate-200 text-slate-600"),
+    };
+
+    var sexOptions = new (string? Value, string Label)[] { (null, "All"), (SexFilters.Male, "Male"), (SexFilters.Female, "Female") };
+
+    var emptyMessage = Model.ActiveFilter switch
+    {
+        StaffFilters.Teaching => "No active employees hold a Teaching position",
+        StaffFilters.NonTeaching => "No active employees hold a Non-Teaching position",
+        StaffFilters.Unassigned => "Every active employee has a position",
+        StaffFilters.IncompletePds => "Every active employee's PDS is complete",
+        StaffFilters.Inactive => "No inactive or separated employees",
+        _ => "No employees found",
+    };
+
+    const string quickAction = "grid h-9 w-9 place-items-center bg-white transition hover:bg-slate-50 focus-visible:relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
+}
+
+<!-- Page heading -->
+<div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+        <h1 class="flex items-center gap-3 text-2xl font-bold tracking-tight text-brand-900">
+            @Icons.Solid("users", "h-7 w-7 text-brand-800") Staff Profiling
+        </h1>
+        <p class="mt-1.5 text-sm text-slate-600">Manage and oversee all employee profiles and records.</p>
+    </div>
+    <a asp-controller="Users" asp-action="Create" class="btn btn-primary">@Icons.Render("plus", "h-4 w-4") New employee</a>
+</div>
+
+<section class="mt-6 overflow-hidden rounded-xl border border-slate-300 bg-white">
+    <!-- Title + search -->
+    <div class="flex flex-col gap-4 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <h2 class="text-lg font-bold text-slate-900">Staff Directory</h2>
+        <form method="get" asp-action="Index" role="search"
+              class="flex w-full overflow-hidden rounded-lg border border-slate-300 bg-white focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-600/15 sm:w-[24rem]">
+            <input type="hidden" name="filter" value="@Model.ActiveFilter" />
+            <input type="hidden" name="sex" value="@q.Sex" />
+            <input type="hidden" name="positionId" value="@q.PositionId" />
+            <label class="flex flex-1 items-center gap-2 pl-4">
+                <span class="text-slate-500">@Icons.Render("search", "h-5 w-5")</span>
+                <input type="search" name="search" value="@q.Search" placeholder="Search by name, username, or Agency ID"
+                       class="w-full border-0 bg-transparent py-2.5 pr-2 text-[15px] text-slate-900 placeholder:text-slate-500 focus:outline-none" aria-label="Search employees" />
+            </label>
+            <button type="submit" class="border-l border-slate-300 bg-slate-50 px-5 text-[15px] font-semibold text-slate-800 hover:bg-slate-100">Search</button>
+        </form>
+    </div>
+
+    <!-- Status tabs with live counts -->
+    <nav class="flex items-center gap-2 overflow-x-auto px-5 py-4 sm:flex-wrap" aria-label="Status filters">
+        @foreach (var t in tabs)
+        {
+            var active = t.Key == Model.ActiveFilter;
+            <a asp-action="Index" asp-route-filter="@t.Key" asp-route-search="@q.Search" asp-route-sex="@q.Sex" asp-route-positionId="@q.PositionId"
+               aria-current="@(active ? "page" : null)" data-filter="@t.Key"
+               class="inline-flex shrink-0 items-center gap-2 rounded-lg border px-4 py-2 text-sm transition @(active ? "border-brand-700 bg-brand-700 font-semibold text-white" : $"border-slate-300 bg-white {t.LabelTone} hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900")">
+                @t.Label
+                <span class="rounded-md px-1.5 py-0.5 text-xs font-bold tabular-nums @(active ? "bg-white/20 text-white" : t.BadgeTone)" data-count="@t.Key">@t.Count.ToString("N0")</span>
+            </a>
+        }
+    </nav>
+
+    <!-- Sex buttons + position filter -->
+    <div class="flex flex-col gap-3 border-y border-slate-200 bg-slate-50 px-5 py-3.5 md:flex-row md:items-center md:justify-between">
+        <div class="inline-flex self-start overflow-hidden rounded-lg border border-slate-300 bg-white divide-x divide-slate-300" role="group" aria-label="Filter by sex">
+            @foreach (var (value, label) in sexOptions)
+            {
+                var active = q.Sex == value;
+                <a asp-action="Index" asp-route-filter="@Model.ActiveFilter" asp-route-search="@q.Search" asp-route-sex="@value" asp-route-positionId="@q.PositionId"
+                   aria-current="@(active ? "true" : null)" data-sex="@(value ?? "all")"
+                   title="@(value is null ? "All employees" : $"{label} employees (from PDS Section I)")"
+                   class="px-5 py-2 text-sm font-semibold transition @(active ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-slate-50")">
+                    @label
+                </a>
+            }
+        </div>
+        <form method="get" asp-action="Index" class="flex items-center gap-3">
+            <input type="hidden" name="filter" value="@Model.ActiveFilter" />
+            <input type="hidden" name="search" value="@q.Search" />
+            <input type="hidden" name="sex" value="@q.Sex" />
+            <label for="positionFilter" class="flex shrink-0 items-center gap-2 text-sm font-semibold text-slate-700">
+                @Icons.Render("briefcase", "h-4 w-4 text-brand-600") Filter by Position:
+            </label>
+            <select id="positionFilter" name="positionId" class="input min-w-0 border-slate-300 py-2 sm:w-64" data-autosubmit>
+                <option value="">All Positions</option>
+                @foreach (var group in Model.Positions.GroupBy(p => p.Category))
+                {
+                    <optgroup label="@group.Key">
+                        @foreach (var p in group)
+                        {
+                            <option value="@p.Id" selected="@(q.PositionId == p.Id)">@p.Name</option>
+                        }
+                    </optgroup>
+                }
+            </select>
+            <noscript><button type="submit" class="btn btn-secondary">Go</button></noscript>
+        </form>
+    </div>
+
+    @if (q.HasFacets)
+    {
+        <div class="flex items-center justify-between gap-3 border-b border-slate-200 bg-brand-50/40 px-5 py-2.5 text-sm text-slate-600">
+            <span>
+                Showing results
+                @if (!string.IsNullOrWhiteSpace(q.Search))
+                {
+                    <text> for <strong class="text-slate-900">“@q.Search”</strong></text>
+                }
+                @if (q.Sex is not null)
+                {
+                    <text> · <strong class="text-slate-900">@(q.Sex == SexFilters.Male ? "Male" : "Female")</strong></text>
+                }
+                @if (q.PositionId is int pid)
+                {
+                    <text> · <strong class="text-slate-900">@(Model.Positions.FirstOrDefault(p => p.Id == pid)?.Name ?? "position")</strong></text>
+                }
+            </span>
+            <a asp-action="Index" asp-route-filter="@Model.ActiveFilter" class="font-semibold text-brand-700 hover:text-brand-900">Clear filters</a>
+        </div>
+    }
+
+    @if (Model.Employees.Items.Count == 0)
+    {
+        <div class="px-6 py-16 text-center">
+            <div class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-slate-100 text-slate-400">@Icons.Solid("users", "h-6 w-6")</div>
+            <p class="mt-4 font-semibold text-slate-900">@emptyMessage</p>
+            <p class="mt-1 text-sm text-slate-500">
+                @(q.HasFacets ? "Try a different search or clear the filters." : Model.AllCount == 0 ? "Create employee accounts under User Accounts." : "")
+            </p>
+        </div>
+    }
+    else
+    {
+        <div class="m-5 overflow-x-auto rounded-lg border border-slate-300">
+            <table class="data-table-grid">
+                <thead>
+                    <tr>
+                        <th scope="col">Employee Details</th>
+                        <th scope="col">Position / Role</th>
+                        <th scope="col">Contact Info</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" class="text-center">Quick Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in Model.Employees.Items)
+                    {
+                        <tr data-username="@e.Username">
+                            <!-- Employee details -->
+                            <td>
+                                <div class="flex items-center gap-3.5">
+                                    @if (e.HasPhoto)
+                                    {
+                                        <img src="@Url.Action("Photo", new { id = e.Id })" alt="" class="h-11 w-11 shrink-0 rounded-full border border-brand-200 object-cover" loading="lazy" />
+                                    }
+                                    else
+                                    {
+                                        <span class="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-brand-200 bg-brand-50 text-[15px] font-bold text-brand-800" aria-hidden="true">@e.Initials</span>
+                                    }
+                                    <div class="min-w-0">
+                                        <a asp-action="Details" asp-route-id="@e.Id" class="block truncate text-[15px] font-bold text-slate-900 hover:text-brand-700" title="@e.FullName">@e.DirectoryName</a>
+                                        <p class="mt-0.5 flex items-center gap-1.5 truncate text-sm text-slate-500">
+                                            @Icons.Solid("id-badge", "h-3.5 w-3.5 shrink-0 text-slate-400")
+                                            <span>ID: @e.Username</span>
+                                            @if (!string.IsNullOrWhiteSpace(e.AgencyEmployeeNo))
+                                            {
+                                                <span class="text-slate-400">· Agency No. @e.AgencyEmployeeNo</span>
+                                            }
+                                        </p>
+                                    </div>
+                                </div>
+                            </td>
+
+                            <!-- Position / role -->
+                            <td>
+                                <span class="inline-flex max-w-[16rem] items-center gap-2 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[13px] font-bold uppercase tracking-tight text-slate-800"
+                                      title="@(e.PositionName is null ? "No position assigned" : $"{e.RoleLabel} · SG {e.SalaryGrade}{(e.LearningArea is null ? "" : $" · {e.LearningArea}")}")">
+                                    @Icons.Solid("briefcase", "h-3.5 w-3.5 shrink-0 text-slate-600")
+                                    <span class="truncate">@(e.PositionName ?? "Not Assigned")</span>
+                                </span>
+                                @if (e.PositionName is not null)
+                                {
+                                    <p class="mt-1.5 pl-1 text-xs text-slate-500">
+                                        <span class="font-semibold @(e.EmployeeType == EmployeeTypes.Teaching ? "text-emerald-700" : "text-sky-700")">@e.RoleLabel</span>
+                                        @($"· SG {e.SalaryGrade}{(e.LearningArea is null ? "" : $" · {e.LearningArea}")}")
+                                    </p>
+                                }
+                            </td>
+
+                            <!-- Contact -->
+                            <td class="text-sm text-slate-600">
+                                <p class="flex items-center gap-2">
+                                    @Icons.Solid("envelope", "h-4 w-4 shrink-0 text-slate-600")
+                                    @if (string.IsNullOrWhiteSpace(e.Email))
+                                    {
+                                        <span>N/A</span>
+                                    }
+                                    else
+                                    {
+                                        <a href="mailto:@e.Email" class="max-w-[14rem] truncate hover:text-brand-700">@e.Email</a>
+                                    }
+                                </p>
+                                <p class="mt-1.5 flex items-center gap-2">
+                                    @Icons.Solid("phone", "h-4 w-4 shrink-0 text-slate-600")
+                                    @if (string.IsNullOrWhiteSpace(e.Phone))
+                                    {
+                                        <span>N/A</span>
+                                    }
+                                    else
+                                    {
+                                        <a href="tel:@e.Phone" class="hover:text-brand-700">@e.Phone</a>
+                                    }
+                                </p>
+                            </td>
+
+                            <!-- Status -->
+                            <td>
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    @if (!e.IsActive)
+                                    {
+                                        <span class="inline-flex items-center rounded-md border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600"
+                                              title="@(e.SeparationDate is { } sep ? $"Separated {sep:MMM d, yyyy}" : "Inactive")">Inactive</span>
+                                    }
+                                    @{
+                                        var complete = e.PdsStatus == PdsStatuses.Complete;
+                                    }
+                                    <span class="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium @(complete ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-300 bg-slate-50 text-slate-600")"
+                                          title="Personal Data Sheet status">
+                                        @Icons.Render("clipboard", "h-3.5 w-3.5")
+                                        @(e.PdsStatus ?? "Not started")
+                                    </span>
+                                </div>
+                            </td>
+
+                            <!-- The 4 quick actions -->
+                            <td class="text-center">
+                                <div class="inline-flex overflow-hidden rounded-lg border border-slate-300 divide-x divide-slate-300">
+                                    <a asp-action="Details" asp-route-id="@e.Id" title="View Profile" aria-label="View profile of @e.FullName" class="@quickAction">
+                                        @Icons.Solid("users", "h-[18px] w-[18px] text-brand-600")
+                                    </a>
+                                    <a asp-action="Pds" asp-route-id="@e.Id" title="Personal Data Sheet (CS Form 212)" aria-label="Personal Data Sheet of @e.FullName" class="@quickAction">
+                                        @Icons.Solid("file-user", "h-[18px] w-[18px] text-sky-600")
+                                    </a>
+                                    <a asp-action="Saln" asp-route-id="@e.Id" title="SALN (Statement of Assets, Liabilities and Net Worth)" aria-label="SALN of @e.FullName" class="@quickAction">
+                                        @Icons.Solid("file-chart", "h-[18px] w-[18px] text-emerald-600")
+                                    </a>
+                                    <a asp-action="ServiceRecord" asp-route-id="@e.Id" title="Service Record" aria-label="Service record of @e.FullName" class="@quickAction">
+                                        @Icons.Solid("folder", "h-[18px] w-[18px] text-slate-500")
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        var pager = PagerModel.From(Model.Employees, page => Url.Action("Index", new { q.Search, filter = Model.ActiveFilter, q.Sex, q.PositionId, page })!);
+        <div class="-mt-2"><partial name="_Pagination" model="pager" /></div>
+    }
+</section>

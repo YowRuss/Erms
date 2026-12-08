@@ -1,0 +1,115 @@
+﻿@* One SALN: status, what is still missing, preview/download, then the form (the employee's draft) or the read-only sheets. *@
+@model SalnEditViewModel
+@inject IAppClock Clock
+@{
+    var m = Model;
+    var f = m.Form;
+    var modelState = ViewContext.ViewData.ModelState;
+    var fieldErrorCount = modelState.Where(kv => kv.Key.Length > 0).Sum(kv => kv.Value?.Errors.Count ?? 0);
+    var formErrors = modelState.TryGetValue(string.Empty, out var formEntry) ? formEntry.Errors.Select(e => e.ErrorMessage).ToList() : [];
+    var hasErrors = fieldErrorCount > 0 || formErrors.Count > 0;
+    var submitted = m.Status == SalnStatuses.Submitted;
+    var asOfLabel = f.ComplianceType == SalnCompliance.Annual
+        ? $"December 31, {f.AnnualYear}"
+        : DateOnly.TryParseExact(f.AsOfDate ?? "", "yyyy-MM-dd", out var date) ? date.ToString("MMMM d, yyyy") : f.AsOfDate;
+}
+
+<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div class="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-base font-semibold text-slate-900">SALN as of @asOfLabel</h2>
+                <span class="@Badges.Base @(submitted ? "bg-emerald-50 text-emerald-700 ring-emerald-600/20" : "bg-amber-50 text-amber-800 ring-amber-600/20")" data-saln-status>@m.Status</span>
+                @if (m.ReadOnly)
+                {
+                    <span class="@Badges.Base bg-slate-100 text-slate-600 ring-slate-500/20">@Icons.Render("eye", "h-3.5 w-3.5") Read-only</span>
+                }
+            </div>
+            <p class="mt-1 text-sm text-slate-500">
+                @SalnCompliance.Label(f.ComplianceType)
+                @if (submitted && m.SubmittedAt is DateTime at)
+                {
+                    <span>· submitted @Clock.ToLocal(at).ToString("MMM d, yyyy h:mm tt")</span>
+                }
+                else
+                {
+                    <span>· last saved @Clock.ToLocal(m.UpdatedAt).ToString("MMM d, yyyy h:mm tt")</span>
+                }
+            </p>
+            @if (submitted && m.Employee is null)
+            {
+                <p class="mt-1 text-sm text-slate-500">Submitted SALNs can no longer be edited. Ask HR to return it if something needs to change.</p>
+            }
+        </div>
+        <div class="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row">
+            <a href="@m.PreviewUrl" class="btn btn-secondary" title="See the filled 2025 SALN Form, then download it as a Word file">
+                @Icons.Render("eye", "h-4 w-4") Preview &amp; download
+            </a>
+            @if (m.ReturnUrl is not null)
+            {
+                <form method="post" action="@m.ReturnUrl" asp-antiforgery="true"
+                      data-confirm="The employee can edit it again and must submit it again." data-confirm-title="Return this SALN?" data-confirm-button="Return to employee">
+                    <button type="submit" class="btn btn-ghost w-full text-rose-700 hover:bg-rose-50">@Icons.Render("chevron-left", "h-4 w-4") Return to employee</button>
+                </form>
+            }
+        </div>
+    </div>
+    @if (m.Missing.Count > 0)
+    {
+        <div class="flex items-start gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3 text-sm text-slate-600" data-saln-missing>
+            @Icons.Render("alert", "mt-0.5 h-4 w-4 shrink-0 text-rose-500")
+            <p>@(m.ReadOnly ? "Not yet filled in:" : "Still needed before you can submit:") @string.Join("; ", m.Missing).</p>
+        </div>
+    }
+</section>
+
+@if (m.ReadOnly)
+{
+    <div class="mt-6">
+        <partial name="~/Views/Shared/Saln/_SalnForm.cshtml" model="m" />
+    </div>
+}
+else
+{
+    <form method="post" action="@m.SaveUrl" asp-antiforgery="true" novalidate class="mt-6" data-saln-form
+          data-dirty-guard="@(m.HasPostedValues ? "dirty" : "clean")">
+        @if (hasErrors)
+        {
+            <div class="mb-5 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-3 text-sm text-rose-800" role="alert" data-saln-errors>
+                <p class="flex items-center gap-2 font-semibold">
+                    @Icons.Render("alert", "h-4 w-4 shrink-0")
+                    @(fieldErrorCount > 0 ? $"Not saved. Fix the {fieldErrorCount} highlighted item{(fieldErrorCount == 1 ? "" : "s")} below." : "Not saved.")
+                </p>
+                @if (formErrors.Count > 0)
+                {
+                    <ul class="mt-1 list-disc space-y-0.5 pl-9">
+                        @foreach (var message in formErrors)
+                        {
+                            <li>@message</li>
+                        }
+                    </ul>
+                }
+            </div>
+        }
+
+        <partial name="~/Views/Shared/Saln/_SalnForm.cshtml" model="m" />
+
+        <div class="sticky bottom-0 z-10 mt-6 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white/95 px-3 py-2.5 shadow-lg backdrop-blur sm:justify-between sm:px-5 sm:py-3">
+            <p class="hidden text-xs text-slate-500 sm:block">Save as often as you like. Submitting sends it to HR and locks it.</p>
+            <div class="flex flex-1 gap-2 sm:flex-none">
+                <button type="submit" name="go" value="stay" class="btn btn-secondary flex-1 sm:flex-none">@Icons.Render("check-circle", "h-4 w-4") Save draft</button>
+                <button type="submit" name="go" value="submit" class="btn btn-primary flex-1 sm:flex-none" title="Save, then submit to HR (locks it)">
+                    <span class="sm:hidden">Submit</span><span class="hidden sm:inline">Save &amp; submit to HR</span> @Icons.Render("arrow-right", "h-4 w-4")
+                </button>
+            </div>
+        </div>
+    </form>
+
+    @if (m.DeleteUrl is not null)
+    {
+        <form method="post" action="@m.DeleteUrl" asp-antiforgery="true" class="mt-4 flex justify-end"
+              data-confirm="This draft and everything in it will be removed." data-confirm-title="Delete this draft SALN?" data-confirm-button="Delete draft">
+            <button type="submit" class="btn btn-ghost text-rose-700 hover:bg-rose-50">@Icons.Render("trash", "h-4 w-4") Delete draft</button>
+        </form>
+    }
+}

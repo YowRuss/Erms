@@ -1,0 +1,111 @@
+@model StaffSalnViewModel
+@inject IAppClock Clock
+@{
+    var e = Model.Employee;
+    ViewData["Title"] = $"SALN · {e.FullName}";
+    var latest = Model.Filings.FirstOrDefault();
+    var expectedYear = Clock.Today.Year - 1;
+    var hasLastYear = Model.Filings.Any(f => f.ComplianceType == SalnCompliance.Annual && f.AsOfDate.Year == expectedYear && f.Status == SalnStatuses.Submitted);
+    string Peso(decimal v) => v < 0 ? $"−₱{Math.Abs(v):N2}" : $"₱{v:N2}";
+    var header = new EmployeeHeaderModel(e, "Saln");
+}
+
+<partial name="_EmployeeHeader" model="header" />
+
+<div class="mt-6 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+    <div>
+        <h2 class="text-base font-semibold text-slate-900">Statement of Assets, Liabilities and Net Worth</h2>
+        <p class="mt-1 text-sm text-slate-500">
+            @if (hasLastYear)
+            {
+                <span class="text-emerald-700">SALN as of December 31, @expectedYear is on file.</span>
+            }
+            else
+            {
+                <span class="text-rose-600">No submitted SALN as of December 31, @expectedYear.</span>
+            }
+        </p>
+    </div>
+    @if (latest is not null)
+    {
+        <a asp-action="SalnPreview" asp-route-id="@e.Id" asp-route-salnId="@latest.Id" class="btn btn-secondary"
+           title="Preview the latest SALN on the 2025 SALN Form, then download it as a Word file">
+            @Icons.Render("eye", "h-4 w-4") Preview &amp; download latest
+        </a>
+    }
+</div>
+
+@if (latest is not null)
+{
+    <section class="mt-6 grid gap-4 sm:grid-cols-4" aria-label="Latest filing">
+        @foreach (var (label, value, tone) in new[]
+        {
+            ("Real properties", latest.RealProperties, "text-slate-900"),
+            ("Personal properties", latest.PersonalProperties, "text-slate-900"),
+            ("Liabilities", latest.Liabilities, "text-rose-700"),
+            ("Net worth", latest.NetWorth, latest.NetWorth < 0 ? "text-rose-700" : "text-emerald-700"),
+        })
+        {
+            <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <p class="text-xs font-medium text-slate-500">@label</p>
+                <p class="mt-1 text-xl font-semibold tabular-nums @tone">@Peso(value)</p>
+            </div>
+        }
+    </section>
+    <p class="mt-2 text-xs text-slate-400">Latest filing (as of @latest.AsOfDate.ToString("MMMM d, yyyy")). Net worth = (real + personal property at acquisition cost) − liabilities.</p>
+}
+
+<section class="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div class="border-b border-slate-200 px-5 py-4">
+        <h2 class="text-base font-semibold text-slate-900">Filings</h2>
+    </div>
+    @if (Model.Filings.Count == 0)
+    {
+        <div class="px-6 py-14 text-center">
+            <div class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-slate-100 text-slate-400">@Icons.Render("scale", "h-6 w-6")</div>
+            <p class="mt-4 font-medium text-slate-900">No SALN filed yet</p>
+            <p class="mt-1 text-sm text-slate-500">Employees prepare their SALN themselves under My SALN; it appears here once started.</p>
+        </div>
+    }
+    else
+    {
+        <div class="overflow-x-auto">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th scope="col">As of</th>
+                        <th scope="col">Compliance</th>
+                        <th scope="col">Filing</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" class="text-right">Assets</th>
+                        <th scope="col" class="text-right">Liabilities</th>
+                        <th scope="col" class="text-right">Net worth</th>
+                        <th scope="col">Last updated</th>
+                        <th scope="col"><span class="sr-only">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var f in Model.Filings)
+                    {
+                        <tr>
+                            <td class="font-medium text-slate-900">
+                                <a asp-action="SalnView" asp-route-id="@e.Id" asp-route-salnId="@f.Id" class="hover:text-brand-700 hover:underline">@f.AsOfDate.ToString("MMM d, yyyy")</a>
+                            </td>
+                            <td class="text-slate-600">@SalnCompliance.Label(f.ComplianceType)</td>
+                            <td class="text-slate-600">@(f.FilingType ?? "—")</td>
+                            <td><span class="@Badges.Base @(f.Status == SalnStatuses.Submitted ? "bg-emerald-50 text-emerald-700 ring-emerald-600/20" : "bg-slate-100 text-slate-600 ring-slate-500/20")">@f.Status</span></td>
+                            <td class="text-right tabular-nums">@Peso(f.RealProperties + f.PersonalProperties)</td>
+                            <td class="text-right tabular-nums">@Peso(f.Liabilities)</td>
+                            <td class="text-right font-semibold tabular-nums @(f.NetWorth < 0 ? "text-rose-700" : "text-slate-900")">@Peso(f.NetWorth)</td>
+                            <td class="whitespace-nowrap text-slate-500">@Clock.ToLocal(f.UpdatedAt).ToString("MMM d, yyyy")</td>
+                            <td class="whitespace-nowrap text-right">
+                                <a asp-action="SalnView" asp-route-id="@e.Id" asp-route-salnId="@f.Id" class="btn btn-ghost" title="Open this SALN">@Icons.Render("eye", "h-4 w-4") Open</a>
+                                <a asp-action="SalnExport" asp-route-id="@e.Id" asp-route-salnId="@f.Id" class="btn btn-ghost" title="Download the filled 2025 SALN Form (Word)">@Icons.Render("download", "h-4 w-4")<span class="sr-only">Download Word</span></a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

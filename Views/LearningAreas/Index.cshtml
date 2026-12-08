@@ -1,0 +1,100 @@
+@model LearningAreaIndexViewModel
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Learning Areas";
+    var saveUrl = Url.Action("Save", new { search = Model.Search, page = Model.Results.Page });
+}
+
+<div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+        <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Learning Areas</h1>
+        <p class="mt-1 text-sm text-slate-500">Subject areas assigned to teaching staff. Names are unique and saved in UPPERCASE.</p>
+    </div>
+    <button type="button" class="btn btn-primary" data-modal-open="#learningAreaModal" data-reset data-modal-title="New learning area">
+        @Icons.Render("plus", "h-4 w-4") New learning area
+    </button>
+</div>
+
+<div class="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <form method="get" asp-action="Index" class="flex gap-3 border-b border-slate-200 p-4">
+        <div class="relative flex-1">
+            <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">@Icons.Render("search", "h-4 w-4")</span>
+            <input type="search" name="search" value="@Model.Search" placeholder="Search learning areas" class="input pl-9" aria-label="Search learning areas" />
+        </div>
+        <button type="submit" class="btn btn-secondary">Search</button>
+    </form>
+
+    @if (Model.Results.Items.Count == 0)
+    {
+        <div class="px-6 py-16 text-center">
+            <div class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-slate-100 text-slate-400">@Icons.Render("book", "h-6 w-6")</div>
+            <p class="mt-4 font-medium text-slate-900">@(string.IsNullOrWhiteSpace(Model.Search) ? "No learning areas yet" : "No learning areas match your search")</p>
+            <p class="mt-1 text-sm text-slate-500">Examples: MATHEMATICS, SCIENCE, FILIPINO, ARALING PANLIPUNAN, MAPEH.</p>
+        </div>
+    }
+    else
+    {
+        <div class="overflow-x-auto">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Learning area</th>
+                        <th scope="col" class="text-right">Teachers</th>
+                        <th scope="col" class="w-px"><span class="sr-only">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in Model.Results.Items)
+                    {
+                        var fill = JsonSerializer.Serialize(new Dictionary<string, object?> { ["Form.Id"] = a.Id, ["Form.Name"] = a.Name });
+                        <tr>
+                            <td class="font-medium text-slate-900">@a.Name</td>
+                            <td class="text-right tabular-nums text-slate-600">@a.AssignedCount.ToString("N0")</td>
+                            <td>
+                                <div class="flex justify-end gap-1">
+                                    <button type="button" class="btn btn-ghost" title="Edit" data-modal-open="#learningAreaModal"
+                                            data-modal-title="Edit learning area" data-fill="@fill">
+                                        @Icons.Render("pencil", "h-4 w-4")<span class="sr-only">Edit @a.Name</span>
+                                    </button>
+                                    <form asp-action="Delete" asp-route-id="@a.Id" asp-route-search="@Model.Search" asp-route-page="@Model.Results.Page"
+                                          method="post" data-confirm="Delete @a.Name? This cannot be undone." data-confirm-title="Delete learning area">
+                                        <button type="submit" class="btn btn-ghost text-rose-600 hover:bg-rose-50 hover:text-rose-700" title="Delete"
+                                                disabled="@(a.AssignedCount > 0)">
+                                            @Icons.Render("trash", "h-4 w-4")<span class="sr-only">Delete @a.Name</span>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        var pager = PagerModel.From(Model.Results, page => Url.Action("Index", new { search = Model.Search, page })!);
+        <partial name="_Pagination" model="pager" />
+    }
+</div>
+
+<div id="learningAreaModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="learningAreaModalTitle"
+     data-modal @(Model.OpenModal ? "data-modal-autoshow" : "")>
+    <div class="absolute inset-0 bg-slate-900/50" data-modal-close></div>
+    <div class="modal-panel relative mx-auto mt-[12vh] w-[calc(100%-2rem)] max-w-md rounded-2xl bg-white shadow-2xl">
+        <div class="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+            <h2 id="learningAreaModalTitle" class="text-base font-semibold text-slate-900" data-modal-title>@(Model.Form.Id is null ? "New learning area" : "Edit learning area")</h2>
+            <button type="button" class="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" data-modal-close aria-label="Close">@Icons.Render("x", "h-5 w-5")</button>
+        </div>
+        <form action="@saveUrl" method="post" asp-antiforgery="true" class="space-y-5 px-6 py-5" novalidate>
+            <input type="hidden" asp-for="Form.Id" data-clear-on-reset />
+            <div asp-validation-summary="ModelOnly" class="form-errors"></div>
+            <div class="ff">
+                <input asp-for="Form.Name" class="ff-input uppercase" placeholder=" " autocomplete="off" maxlength="150" />
+                <label asp-for="Form.Name" class="ff-label">Learning area name</label>
+                <span asp-validation-for="Form.Name"></span>
+            </div>
+            <div class="flex justify-end gap-2 pt-1">
+                <button type="button" class="btn btn-secondary" data-modal-close>Cancel</button>
+                <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+        </form>
+    </div>
+</div>

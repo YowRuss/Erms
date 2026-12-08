@@ -1,0 +1,146 @@
+@model SalnListViewModel
+@inject IAppClock Clock
+@{
+    ViewData["Title"] = "My SALN";
+    var start = Model.Start;
+    var compliance = start?.ComplianceType ?? SalnCompliance.Annual;
+    var ms = ViewContext.ViewData.ModelState;
+    string? Err(string key) => ms.TryGetValue(key, out var entry) && entry.Errors.Count > 0 ? entry.Errors[0].ErrorMessage : null;
+    var formError = Err(string.Empty);
+    var dueYear = Model.SuggestedYear;
+    var hasDue = Model.Filings.Any(f => f.ComplianceType == SalnCompliance.Annual && f.AsOfDate.Year == dueYear);
+    string Peso(decimal v) => v < 0 ? $"−₱{Math.Abs(v):N2}" : $"₱{v:N2}";
+}
+
+<div class="mb-6 flex flex-col gap-1">
+    <h1 class="text-2xl font-semibold tracking-tight text-slate-900">My SALN</h1>
+    <p class="text-sm text-slate-500">
+        Your Sworn Statements of Assets, Liabilities and Net Worth (2025 SALN Form). Prepare each one here, submit it to HR,
+        then download it, print it and sign it before the person administering the oath.
+    </p>
+</div>
+
+@if (!hasDue)
+{
+    <div class="mb-6 flex items-start gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">
+        @Icons.Render("info", "mt-0.5 h-5 w-5 shrink-0")
+        <p>Your annual SALN as of <strong>December 31, @dueYear</strong> is due on or before <strong>April 30, @Model.CurrentYear</strong>.</p>
+    </div>
+}
+
+<div class="grid gap-6 lg:grid-cols-12 lg:items-start">
+    @* ------------------------------------------------------------ start *@
+    <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-5 xl:col-span-4" aria-labelledby="start-title">
+        <div class="border-b border-slate-200 px-5 py-4">
+            <h2 id="start-title" class="text-base font-semibold text-slate-900">Start a SALN</h2>
+            <p class="mt-1 text-sm text-slate-500">
+                @(Model.Filings.Count == 0
+                    ? "Your spouse, children and ID are copied from your PDS."
+                    : "Start from your last SALN so you only update what changed.")
+            </p>
+        </div>
+        <form method="post" asp-action="Create" asp-antiforgery="true" novalidate class="space-y-4 p-5" data-saln-start>
+            @if (formError is not null)
+            {
+                <p class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">@formError</p>
+            }
+
+            <fieldset>
+                <legend class="text-sm font-medium text-slate-700">Compliance for</legend>
+                <div class="mt-2 space-y-2">
+                    @foreach (var (value, label) in new[]
+                    {
+                        (SalnCompliance.Annual, "Annual filing"),
+                        (SalnCompliance.Assumption, "Assumption of office"),
+                        (SalnCompliance.Exit, "Exit (separation from service)"),
+                    })
+                    {
+                        <label class="pds-choice">
+                            <input type="radio" class="pds-check" name="ComplianceType" value="@value" checked="@(compliance == value)" />
+                            <span>@label</span>
+                        </label>
+                        <br />
+                    }
+                </div>
+                @if (Err("ComplianceType") is { } complianceError)
+                {
+                    <p class="mt-1 text-xs text-rose-600">@complianceError</p>
+                }
+            </fieldset>
+
+            <div data-show-if="ComplianceType=Annual">
+                <label for="AnnualYear" class="text-sm font-medium text-slate-700">As of December 31,</label>
+                <input id="AnnualYear" name="AnnualYear" type="number" min="1990" max="@Model.CurrentYear" step="1"
+                       value="@(start?.AnnualYear ?? Model.SuggestedYear.ToString())"
+                       class="input mt-1 w-32 tabular-nums @(Err("AnnualYear") is null ? "" : "border-rose-500 bg-rose-50")" />
+                @if (Err("AnnualYear") is { } yearError)
+                {
+                    <p class="mt-1 text-xs text-rose-600">@yearError</p>
+                }
+            </div>
+
+            <div data-show-if="ComplianceType=Assumption|ComplianceType=Exit">
+                <label for="AsOfDate" class="text-sm font-medium text-slate-700">As of (date of assumption or exit)</label>
+                <input id="AsOfDate" name="AsOfDate" type="date" value="@(start?.AsOfDate ?? Clock.Today.ToString("yyyy-MM-dd"))"
+                       class="input mt-1 w-48 @(Err("AsOfDate") is null ? "" : "border-rose-500 bg-rose-50")" />
+                @if (Err("AsOfDate") is { } dateError)
+                {
+                    <p class="mt-1 text-xs text-rose-600">@dateError</p>
+                }
+            </div>
+
+            @if (Model.Filings.Count > 0)
+            {
+                <label class="pds-choice">
+                    <input type="checkbox" class="pds-check" name="copyPrevious" value="true" checked />
+                    <span>Copy assets, liabilities and the rest from my last SALN</span>
+                </label>
+            }
+
+            <button type="submit" class="btn btn-primary w-full">@Icons.Render("plus", "h-4 w-4") Start SALN</button>
+        </form>
+    </section>
+
+    @* ------------------------------------------------------------ filings *@
+    <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-7 xl:col-span-8" aria-labelledby="filings-title">
+        <div class="border-b border-slate-200 px-5 py-4">
+            <h2 id="filings-title" class="text-base font-semibold text-slate-900">My filings</h2>
+        </div>
+        @if (Model.Filings.Count == 0)
+        {
+            <div class="px-6 py-14 text-center">
+                <div class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-slate-100 text-slate-400">@Icons.Render("scale", "h-6 w-6")</div>
+                <p class="mt-4 font-medium text-slate-900">No SALN yet</p>
+                <p class="mt-1 text-sm text-slate-500">Start your first one on the left.</p>
+            </div>
+        }
+        else
+        {
+            <ul class="divide-y divide-slate-100" data-saln-list>
+                @foreach (var f in Model.Filings)
+                {
+                    var submitted = f.Status == SalnStatuses.Submitted;
+                    <li>
+                        <a asp-action="Edit" asp-route-salnId="@f.Id" class="flex items-center gap-4 px-5 py-4 transition hover:bg-slate-50">
+                            <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl @(submitted ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700")">@Icons.Render("scale", "h-5 w-5")</span>
+                            <span class="min-w-0 flex-1">
+                                <span class="flex flex-wrap items-center gap-2">
+                                    <span class="font-medium text-slate-900">As of @f.AsOfDate.ToString("MMMM d, yyyy")</span>
+                                    <span class="@Badges.Base @(submitted ? "bg-emerald-50 text-emerald-700 ring-emerald-600/20" : "bg-amber-50 text-amber-800 ring-amber-600/20")">@f.Status</span>
+                                </span>
+                                <span class="mt-0.5 block truncate text-xs text-slate-500">
+                                    @SalnCompliance.Label(f.ComplianceType)@(f.FilingType is null ? "" : $" · {f.FilingType}") · updated @Clock.ToLocal(f.UpdatedAt).ToString("MMM d, yyyy")
+                                </span>
+                            </span>
+                            <span class="hidden text-right sm:block">
+                                <span class="block text-xs text-slate-500">Net worth</span>
+                                <span class="block font-semibold tabular-nums @(f.NetWorth < 0 ? "text-rose-700" : "text-slate-900")">@Peso(f.NetWorth)</span>
+                            </span>
+                            @Icons.Render("chevron-right", "h-4 w-4 shrink-0 text-slate-400")
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+</div>

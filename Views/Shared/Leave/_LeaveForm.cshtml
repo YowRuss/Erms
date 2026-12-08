@@ -1,0 +1,230 @@
+﻿@* CS Form No. 6 as bordered boxes, in the form's own order and numbering. Input names match LeaveForm
+   (Form.LeaveType, Form.DateFrom, ...), so posted values and their errors line up. Read-only on the HR review page. *@
+@model LeaveFormContext
+@{
+    var f = Model.Form;
+    var s = Model.Subject;
+    var ro = Model.ReadOnly;
+    var ms = ViewContext.ViewData.ModelState;
+
+    string? Err(string key) => ms.TryGetValue(key, out var e) && e.Errors.Count > 0 ? e.Errors[0].ErrorMessage : null;
+    static string IdOf(string name) => name.Replace('[', '_').Replace(']', '_').Replace('.', '_');
+    const string BadInput = "border-rose-500 bg-rose-50";
+
+    // One answer: an input while the employee is filling it in, plain text once it is filed.
+    void Box(string name, string? value, string label, string type = "text", string? placeholder = null, int? maxLength = null)
+    {
+        var error = Err(name);
+        var id = IdOf(name);
+        if (ro)
+        {
+            var shown = type == "date" && DateOnly.TryParse(value, out var d) ? d.ToString("MMMM d, yyyy") : value;
+            <div class="pds-text @(string.IsNullOrWhiteSpace(shown) ? "text-slate-400" : "")">@(string.IsNullOrWhiteSpace(shown) ? "—" : shown)</div>
+        }
+        else
+        {
+            <input id="@id" name="@name" value="@value" type="@type" aria-label="@label" maxlength="@maxLength"
+                   placeholder="@placeholder" aria-invalid="@(error is null ? null : "true")"
+                   aria-describedby="@(error is null ? null : id + "-error")"
+                   class="pds-input @(error is null ? "" : BadInput) @(type == "number" ? "text-right tabular-nums" : "")" />
+            if (error is not null)
+            {
+                <p id="@(id)-error" class="pds-error">@error</p>
+            }
+        }
+    }
+}
+
+<section class="pds-sheet" data-leave-form>
+    <h2 class="pds-sheet-title">Application for Leave</h2>
+    <p class="pds-caption">Civil Service Form No. 6, Revised 2020</p>
+
+    @* ---------------------------------------------------------------- boxes 1 to 5: taken from the record *@
+    <div class="pds-grid grid-cols-1 border-t-2 border-slate-400 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+        <div class="pds-label"><span class="pds-label-text">1. Office/Department</span></div>
+        <div class="pds-label"><span class="pds-label-text">2. Name</span></div>
+        <div class="pds-value"><div class="pds-text">@(s.OfficeDepartment ?? "—")</div></div>
+        <div class="pds-value">
+            <div class="grid grid-cols-3 gap-2">
+                <div><span class="pds-sub">Last</span><div class="pds-text">@s.Surname</div></div>
+                <div><span class="pds-sub">First</span><div class="pds-text">@s.GivenName</div></div>
+                <div><span class="pds-sub">Middle</span><div class="pds-text">@(s.MiddleName ?? "—")</div></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="pds-grid grid-cols-1 sm:grid-cols-3">
+        <div class="pds-label"><span class="pds-label-text">3. Date of filing</span></div>
+        <div class="pds-label"><span class="pds-label-text">4. Position</span></div>
+        <div class="pds-label"><span class="pds-label-text">5. Salary</span></div>
+        <div class="pds-value"><div class="pds-text">@Model.DateOfFiling.ToString("MMMM d, yyyy")</div></div>
+        <div class="pds-value"><div class="pds-text @(s.Position is null ? "text-slate-400" : "")">@(s.Position ?? "—")</div></div>
+        <div class="pds-value">
+            <div class="pds-text tabular-nums @(s.Salary <= 0m ? "text-slate-400" : "")">@(s.Salary > 0m ? s.Salary.ToString("#,##0.00") : "—")</div>
+            @* Say where the figure came from: a bare number here is impossible to check. *@
+            @if (s.SalaryGrade is int grade && s.SalaryStep is int step)
+            {
+                <p class="pds-sub normal-case">SG @grade Step @step@(s.SalaryMatrix is null ? "" : $" · {s.SalaryMatrix}")</p>
+            }
+            else if (s.Salary > 0m)
+            {
+                <p class="pds-sub normal-case">From your service record</p>
+            }
+        </div>
+    </div>
+
+    <p class="pds-caption">
+        Boxes 1 to 5 come from your account, the salary schedule and your service record.
+        Ask HR if anything there is wrong.
+    </p>
+
+    @* ---------------------------------------------------------------- 6.A and 6.B *@
+    <div class="pds-grid grid-cols-1 border-t-2 border-slate-400 lg:grid-cols-2">
+        <div class="pds-label"><span class="pds-label-text">6.A Type of leave to be availed of</span></div>
+        <div class="pds-label"><span class="pds-label-text">6.B Details of leave</span></div>
+
+        <div class="pds-value">
+            @{
+                var typeError = Err("Form.LeaveType");
+            }
+            <fieldset class="flex flex-col gap-0.5" aria-describedby="@(typeError is null ? null : "Form_LeaveType-error")">
+                <legend class="sr-only">Type of leave</legend>
+                @foreach (var (type, _, citation) in LeaveTypes.Printed)
+                {
+                    <label class="pds-choice">
+                        <input type="radio" name="Form.LeaveType" value="@type" class="pds-check"
+                               checked="@(f.LeaveType == type)" disabled="@ro" />
+                        <span>
+                            <strong class="font-medium text-slate-800">@type</strong>
+                            <span class="block text-[10px] leading-tight text-slate-400">@citation</span>
+                        </span>
+                    </label>
+                }
+                <label class="pds-choice">
+                    <input type="radio" name="Form.LeaveType" value="@LeaveTypes.Others" class="pds-check"
+                           checked="@(f.LeaveType == LeaveTypes.Others)" disabled="@ro" />
+                    <span class="font-medium text-slate-800">Others</span>
+                </label>
+                <div class="pl-6" data-show-if="Form.LeaveType=@LeaveTypes.Others">
+                    @{
+                        Box("Form.LeaveTypeOthers", f.LeaveTypeOthers, "Other leave, specify", placeholder: "Specify the leave", maxLength: 255);
+                    }
+                </div>
+            </fieldset>
+            @if (typeError is not null)
+            {
+                <p id="Form_LeaveType-error" class="pds-error">@typeError</p>
+            }
+        </div>
+
+        <div class="pds-value">
+            @{
+                var detailError = Err("Form.LeaveDetails");
+            }
+            <fieldset class="space-y-2">
+                <legend class="sr-only">Details of leave</legend>
+                @foreach (var group in LeaveDetails.Printed.GroupBy(d => d.ForTypes.Length == 0 ? "Other purpose" : Heading(d.ForTypes)))
+                {
+                    var rule = group.First().ForTypes.Length == 0
+                        ? null
+                        : string.Join("|", group.First().ForTypes.Select(t => $"Form.LeaveType={t}"));
+                    <div class="flex flex-col gap-0.5" data-show-if="@rule">
+                        <span class="pds-sub">@group.Key</span>
+                        @foreach (var (detail, _, _, _) in group)
+                        {
+                            <label class="pds-choice">
+                                <input type="radio" name="Form.LeaveDetails" value="@detail" class="pds-check"
+                                       checked="@(f.LeaveDetails == detail)" disabled="@ro" />
+                                <span class="text-slate-800">@detail</span>
+                            </label>
+                        }
+                    </div>
+                }
+
+                @* One box, not one per option: five inputs sharing a name would post the wrong (empty) one,
+                   and five sharing an id is not valid markup either. The exporter puts the text on
+                   whichever printed line the chosen option owns. *@
+                @{
+                    var needsText = string.Join("|",
+                        LeaveDetails.Printed.Where(d => d.TextCell is not null).Select(d => $"Form.LeaveDetails={d.Detail}")
+                            .Append($"Form.LeaveType={LeaveTypes.WomenSpecial}"));
+                    var illness = f.LeaveDetails is LeaveDetails.InHospital or LeaveDetails.OutPatient
+                                  || f.LeaveType == LeaveTypes.WomenSpecial;
+                }
+                <div data-show-if="@needsText">
+                    <span class="pds-sub">@(illness ? "Specify the illness" : "Specify")</span>
+                    @{
+                        Box("Form.LeaveDetailsSpecific", f.LeaveDetailsSpecific, "Specify",
+                               placeholder: illness ? "Specify the illness" : "Specify where", maxLength: 255);
+                    }
+                </div>
+            </fieldset>
+            @if (detailError is not null)
+            {
+                <p class="pds-error">@detailError</p>
+            }
+        </div>
+    </div>
+
+    @* ---------------------------------------------------------------- 6.C and 6.D *@
+    <div class="pds-grid grid-cols-1 border-t-2 border-slate-400 lg:grid-cols-2">
+        <div class="pds-label"><span class="pds-label-text">6.C Number of working days applied for</span></div>
+        <div class="pds-label"><span class="pds-label-text">6.D Commutation</span></div>
+
+        <div class="pds-value space-y-2">
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <span class="pds-sub">From</span>@{
+                    Box("Form.DateFrom", f.DateFrom, "First day of leave", "date");
+                }
+            </div>
+            <div>
+                <span class="pds-sub">To</span>@{
+                Box("Form.DateTo", f.DateTo, "Last day of leave", "date");
+            }
+        </div>
+    </div>
+    <div>
+        <span class="pds-sub">Working days</span>
+        @{
+            Box("Form.WorkingDays", f.WorkingDays, "Number of working days", "number");
+        }
+        @if (!ro)
+        {
+            <p class="pds-caption" data-working-days-hint>Weekends and recorded holidays are not counted for you &mdash; check the number before filing.</p>
+        }
+    </div>
+    <div>
+        <span class="pds-sub">Inclusive dates, as printed</span>
+        @{
+            Box("Form.InclusiveDates", f.InclusiveDates, "Inclusive dates as printed", placeholder: "Left blank, built from the dates", maxLength: 500);
+        }
+    </div>
+</div>
+
+<div class="pds-value">
+    <fieldset class="flex flex-col gap-0.5">
+        <legend class="sr-only">Commutation</legend>
+        @foreach (var option in Commutations.All)
+        {
+            <label class="pds-choice">
+                <input type="radio" name="Form.Commutation" value="@option" class="pds-check"
+                       checked="@(f.Commutation == option)" disabled="@ro" />
+                <span class="text-slate-800">@option</span>
+            </label>
+        }
+    </fieldset>
+    @if (Err("Form.Commutation") is { } ce)
+    {
+        <p class="pds-error">@ce</p>
+    }
+</div>
+</div>
+</section>
+
+@functions {
+    private static string Heading(string[] forTypes) =>
+        forTypes.Contains(LeaveTypes.Sick) ? "In case of Sick Leave"
+        : forTypes.Contains(LeaveTypes.Study) ? "In case of Study Leave"
+        : "In case of Vacation/Special Privilege Leave";
+}

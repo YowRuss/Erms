@@ -1,0 +1,16 @@
+@model ServiceRecordEditViewModel
+@{
+    var e = Model.Employee!;
+    ViewData["Title"] = $"Service Record · {e.FullName}";
+    var header = new EmployeeHeaderModel(e, "ServiceRecord");
+}
+
+<partial name="_EmployeeHeader" model="header" />
+
+<div class="mt-6">
+    <partial name="~/Views/Shared/ServiceRecord/_ServiceRecordWorkspace.cshtml" model="Model" />
+</div>
+
+@section Scripts {
+    <partial name="~/Views/Shared/ServiceRecord/_ServiceRecordScript.cshtml" />
+}

@@ -1,0 +1,348 @@
+﻿@* One salary schedule. The grid is the way to edit it; pasting and copying are shortcuts for filling
+   it the first time. Every route in here means the same thing: the grid you see is the schedule. *@
+@model SalaryMatrixEditViewModel
+@{
+    var d = Model.Detail;
+    ViewData["Title"] = d.Name;
+    var ms = ViewContext.ViewData.ModelState;
+    string? Err(string key) => ms.TryGetValue(key, out var x) && x.Errors.Count > 0 ? x.Errors[0].ErrorMessage : null;
+    var pasteError = Err("Form.Pasted");
+    var formError = Err(string.Empty);
+    var copyError = Err("Copy.SourceId") ?? Err("Copy.Percent");
+
+    // Every rejected cell, so a red box is never left unexplained.
+    var cellErrors = ms
+        // ModelState is case-insensitive and the binder got there first with "cells[...]".
+        .Where(e => e.Key.StartsWith("cells[", StringComparison.OrdinalIgnoreCase) && e.Value?.Errors.Count > 0)
+        .Select(e => e.Value!.Errors[0].ErrorMessage)
+        .ToList();
+
+    var loaded = d.Grades.Where(g => g.Steps.Any(s => s is not null)).ToList();
+    var used = loaded.Select(g => g.SalaryGrade).ToHashSet();
+    var spare = Enumerable.Range(1, 33).Where(g => !used.Contains(g)).ToList();
+
+    void GradeRow(int grade, IReadOnlyList<decimal?> amounts)
+    {
+        <tr data-grade-row>
+            <th scope="row" class="sticky left-0 z-10 bg-white px-3 py-1.5 text-left">
+                <span class="font-medium text-slate-900">SG @grade</span>
+                <input type="hidden" data-grade value="@grade" />
+            </th>
+            @for (var step = 1; step <= Model.Steps; step++)
+            {
+                var amount = amounts.ElementAtOrDefault(step - 1);
+                var key = $"{grade}-{step}";
+                var error = Err($"Cells[{key}]");
+                <td class="px-1 py-1">
+                    @* On a rejected save, show what was typed, not the stored value: it is what needs fixing. *@
+                    @{
+                        var shown = ms.TryGetValue($"Cells[{key}]", out var state) && state.AttemptedValue is { } typed
+                               ? typed : amount?.ToString("0.##");
+                    }
+                    <input name="cells[@key]" value="@shown" inputmode="decimal"
+                           aria-label="Salary grade @grade, step @step"
+                           class="input w-28 text-right tabular-nums @(error is null ? "" : "border-rose-500 bg-rose-50")" />
+                </td>
+            }
+            <td class="px-2 py-1 text-right">
+                <button type="button" data-remove-grade
+                        class="btn btn-ghost text-rose-600" title="Remove SG @grade from this schedule">
+                    Remove
+                </button>
+            </td>
+        </tr>
+    }
+}
+
+<div class="mb-6">
+    <a asp-action="Index" class="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700">
+        @Icons.Render("chevron-left", "h-4 w-4") Salary schedules
+    </a>
+    <div class="mt-1 flex flex-wrap items-center gap-3">
+        <h1 class="text-2xl font-semibold tracking-tight text-slate-900">@d.Name</h1>
+        @if (d.CellCount == 0)
+        {
+            <span class="@Badges.Base bg-amber-50 text-amber-800 ring-amber-600/20">No amounts yet</span>
+        }
+    </div>
+    <p class="mt-1 text-sm text-slate-500">
+        Effective @d.EffectiveFrom.ToString("MMMM d, yyyy")
+        @if (d.CellCount > 0)
+        {
+            <span>&middot; @loaded.Count salary grade@(loaded.Count == 1 ? "" : "s"), @d.CellCount amounts</span>
+        }
+    </p>
+</div>
+
+@if (formError is not null)
+{
+    <div class="mb-5 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-3 text-sm text-rose-800" role="alert">
+        <p class="flex items-center gap-2 font-semibold">@Icons.Render("alert", "h-4 w-4 shrink-0") @formError</p>
+    </div>
+}
+
+@if (cellErrors.Count > 0)
+{
+    <div class="mb-5 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-3 text-sm text-rose-800" role="alert">
+        <p class="flex items-center gap-2 font-semibold">
+            @Icons.Render("alert", "h-4 w-4 shrink-0")
+            @(cellErrors.Count == 1 ? "One amount could not be read" : $"{cellErrors.Count} amounts could not be read")
+        </p>
+        <ul class="mt-1.5 list-disc space-y-0.5 pl-6">
+            @foreach (var message in cellErrors.Take(8))
+            {
+                <li>@message</li>
+            }
+            @if (cellErrors.Count > 8)
+            {
+                <li>and @(cellErrors.Count - 8) more</li>
+            }
+        </ul>
+        <p class="mt-1.5 text-xs">Nothing was saved. The boxes in question are outlined below.</p>
+    </div>
+}
+
+@if (d.CellCount == 0)
+{
+    <div class="mb-5 rounded-2xl border border-slate-200 bg-slate-50 px-5 py-4">
+        <p class="text-sm font-medium text-slate-900">Three ways to fill this in</p>
+        <p class="mt-1 text-sm text-slate-600">
+            Add a salary grade below and type the amounts, copy them from a schedule you already have,
+            or paste the whole table out of the circular. You can mix them &mdash; whatever ends up in
+            the grid is the schedule.
+        </p>
+    </div>
+}
+
+<form method="post" asp-action="Cells" asp-route-id="@d.Id" novalidate data-salary-grid data-dirty-guard="clean">
+    <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-3">
+            <div>
+                <h2 class="text-base font-semibold text-slate-900">Amounts</h2>
+                <p class="mt-0.5 text-xs text-slate-500">Monthly basic salary. Clear a box to remove that step.</p>
+            </div>
+            <div class="flex items-center gap-2">
+                <label for="addGrade" class="sr-only">Salary grade to add</label>
+                <select id="addGrade" data-add-grade-select class="input w-32">
+                    @foreach (var g in spare)
+                    {
+                        <option value="@g">SG @g</option>
+                    }
+                </select>
+                <button type="button" data-add-grade class="btn btn-secondary" @(spare.Count == 0 ? "disabled" : "")>
+                    @Icons.Render("plus", "h-4 w-4") Add grade
+                </button>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm" data-grid>
+                <thead class="bg-white">
+                    <tr class="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                        <th scope="col" class="sticky left-0 z-10 bg-white px-3 py-2 text-left">Grade</th>
+                        @for (var step = 1; step <= Model.Steps; step++)
+                        {
+                            <th scope="col" class="px-1 py-2 text-right">Step @step</th>
+                        }
+                        <th scope="col" class="px-2 py-2"></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @foreach (var grade in loaded)
+                    {
+                        GradeRow(grade.SalaryGrade, grade.Steps);
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div data-empty class="@(loaded.Count == 0 ? "" : "hidden") px-5 py-10 text-center">
+            <p class="text-sm font-medium text-slate-900">No amounts yet</p>
+            <p class="mt-1 text-sm text-slate-500">Add a salary grade above, or use one of the shortcuts below.</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3 border-t border-slate-200 bg-white px-5 py-3">
+            <button type="submit" class="btn btn-primary">@Icons.Render("check-circle", "h-4 w-4") Save amounts</button>
+            <p class="text-xs text-slate-500">What is in the grid when you save becomes the whole schedule.</p>
+        </div>
+    </section>
+
+    @* Cloned by the Add grade button. Kept out of the posted form by the browser: templates are inert. *@
+    <template data-grade-template>
+        <tr data-grade-row>
+            <th scope="row" class="sticky left-0 z-10 bg-white px-3 py-1.5 text-left">
+                <span class="font-medium text-slate-900" data-grade-label>SG __g__</span>
+                <input type="hidden" data-grade value="__g__" />
+            </th>
+            @for (var step = 1; step <= Model.Steps; step++)
+            {
+                <td class="px-1 py-1">
+                    <input name="cells[__g__-@step]" value="" inputmode="decimal"
+                           aria-label="Salary grade __g__, step @step" class="input w-28 text-right tabular-nums" />
+                </td>
+            }
+            <td class="px-2 py-1 text-right">
+                <button type="button" data-remove-grade class="btn btn-ghost text-rose-600">Remove</button>
+            </td>
+        </tr>
+    </template>
+</form>
+
+<div class="mt-6 grid gap-6 lg:grid-cols-3">
+    <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
+        <h2 class="text-base font-semibold text-slate-900">Shortcuts for filling it in</h2>
+
+        @if (Model.Others.Count > 0)
+        {
+            <form method="post" asp-action="Copy" asp-route-id="@d.Id" novalidate
+                  class="mt-4 border-b border-slate-200 pb-5"
+                  data-confirm="@(d.CellCount > 0 ? "This replaces every amount currently in this schedule. Continue?" : null)">
+                <p class="text-sm font-medium text-slate-700">Copy from another schedule</p>
+                <p class="mt-0.5 text-xs text-slate-500">
+                    A new tranche is usually the old one raised by a percentage. Copy, then correct the
+                    grades that moved differently.
+                </p>
+                <div class="mt-3 flex flex-wrap items-end gap-3">
+                    <div>
+                        <label for="sourceId" class="text-xs text-slate-500">Schedule</label>
+                        <select id="sourceId" name="sourceId" class="input mt-1 w-56">
+                            @foreach (var other in Model.Others)
+                            {
+                                <option value="@other.Id">@other.Name (@other.GradeCount grades)</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label for="percent" class="text-xs text-slate-500">Raise by %</label>
+                        <input id="percent" name="percent" inputmode="decimal" placeholder="0"
+                               class="input mt-1 w-24 text-right" />
+                    </div>
+                    <button type="submit" class="btn btn-secondary">Copy amounts</button>
+                </div>
+                @if (copyError is not null)
+                {
+                    <p class="mt-2 text-xs text-rose-600">@copyError</p>
+                }
+            </form>
+        }
+
+        <details class="mt-4 group" @(pasteError is not null ? "open" : "")>
+            <summary class="cursor-pointer text-sm font-medium text-slate-700 hover:text-slate-900">
+                Paste a table from the circular
+            </summary>
+            <p class="mt-2 text-xs text-slate-500">
+                One line per salary grade: the grade, then its @Model.Steps steps in order. Tabs, spaces
+                or commas all work; pesos and thousands separators are ignored. This replaces everything
+                in the schedule.
+            </p>
+            <pre class="mt-2 overflow-x-auto rounded-xl bg-slate-50 p-3 text-xs text-slate-600">1   13,000   13,100   13,201   13,303   13,406   13,510   13,615   13,721
+2   13,819   13,927   14,036   14,146   14,257   14,369   14,482   14,596</pre>
+            <form method="post" asp-action="Import" asp-route-id="@d.Id" novalidate class="mt-3 space-y-3">
+                <textarea name="pasted" rows="8" placeholder="Paste the salary table here"
+                          class="input w-full font-mono text-xs @(pasteError is null ? "" : "border-rose-500 bg-rose-50")">@Model.Pasted</textarea>
+                @if (pasteError is not null)
+                {
+                    <p class="text-xs text-rose-600">@pasteError</p>
+                }
+                <button type="submit" class="btn btn-secondary">Load from paste</button>
+            </form>
+        </details>
+    </section>
+
+    <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 class="text-base font-semibold text-slate-900">Details</h2>
+        <form method="post" novalidate class="mt-4 space-y-4">
+            @foreach (var (name, value, label, type) in new[]
+            {
+                (nameof(Model.Form.Name), Model.Form.Name, "Name", "text"),
+                (nameof(Model.Form.EffectiveFrom), Model.Form.EffectiveFrom, "Effective from", "date"),
+                (nameof(Model.Form.Source), Model.Form.Source, "Source", "text"),
+            })
+            {
+                var key = $"Form.{name}";
+                var error = Err(key);
+                <div>
+                    <label for="@key" class="text-sm font-medium text-slate-700">@label</label>
+                    <input id="@key" name="@key" value="@value" type="@type"
+                           class="input mt-1 w-full @(error is null ? "" : "border-rose-500 bg-rose-50")" />
+                    @if (error is not null)
+                    {
+                        <p class="mt-1 text-xs text-rose-600">@error</p>
+                    }
+                </div>
+            }
+            <button type="submit" class="btn btn-secondary w-full">Save details</button>
+        </form>
+    </section>
+</div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const form = document.querySelector("[data-salary-grid]");
+            if (!form) return;
+
+            const body = form.querySelector("tbody");
+            const template = form.querySelector("[data-grade-template]");
+            const picker = form.querySelector("[data-add-grade-select]");
+            const addButton = form.querySelector("[data-add-grade]");
+            const empty = form.querySelector("[data-empty]");
+            const grid = form.querySelector("[data-grid]");
+
+            const gradeOf = row => Number(row.querySelector("[data-grade]").value);
+
+            const refresh = () => {
+                const rows = [...body.querySelectorAll("[data-grade-row]")];
+                // Nothing to show is worth saying, rather than an empty set of headings.
+                empty?.classList.toggle("hidden", rows.length > 0);
+                grid?.classList.toggle("hidden", rows.length === 0);
+
+                const used = new Set(rows.map(gradeOf));
+                [...picker.options].forEach(o => { o.hidden = used.has(Number(o.value)); });
+                const next = [...picker.options].find(o => !o.hidden);
+                if (next) picker.value = next.value;
+                addButton.disabled = !next;
+            };
+
+            addButton?.addEventListener("click", () => {
+                const grade = Number(picker.value);
+                if (!grade) return;
+
+                const row = template.content.firstElementChild.cloneNode(true);
+                row.querySelector("[data-grade]").value = grade;
+                row.querySelector("[data-grade-label]").textContent = "SG " + grade;
+                row.querySelectorAll("input[name]").forEach(input => {
+                    input.name = input.name.replace("__g__", grade);
+                    input.setAttribute("aria-label", input.getAttribute("aria-label").replace("__g__", grade));
+                });
+
+                // Keep the grid in grade order, however it was built up.
+                const after = [...body.querySelectorAll("[data-grade-row]")].find(r => gradeOf(r) > grade);
+                body.insertBefore(row, after ?? null);
+                refresh();
+                row.querySelector("input[name]")?.focus();
+            });
+
+            form.addEventListener("click", e => {
+                const remove = e.target.closest("[data-remove-grade]");
+                if (!remove) return;
+                remove.closest("[data-grade-row]")?.remove();
+                refresh();
+            });
+
+            // Enter moves down the column rather than submitting: these are columns of figures.
+            form.addEventListener("keydown", e => {
+                if (e.key !== "Enter" || !e.target.matches("input[name^='cells']")) return;
+                e.preventDefault();
+                const cells = [...form.querySelectorAll("input[name^='cells']")];
+                const step = e.target.closest("td").cellIndex;
+                const below = cells.filter(c => c.closest("td").cellIndex === step);
+                const next = below[below.indexOf(e.target) + 1];
+                (next ?? e.target).focus();
+                next?.select();
+            });
+
+            refresh();
+        })();
+    </script>
+}

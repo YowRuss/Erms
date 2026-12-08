@@ -1,0 +1,122 @@
+﻿@* HRDS-PAD Form No. 08 as bordered boxes, in the form's own order. Input names match CtoForm
+   (Form.DateFrom, Form.HoursUsed, ...), so posted values and their errors line up. *@
+@model CtoFormContext
+@{
+    var f = Model.Form;
+    var s = Model.Subject;
+    var ro = Model.ReadOnly;
+    var ms = ViewContext.ViewData.ModelState;
+
+    string? Err(string key) => ms.TryGetValue(key, out var e) && e.Errors.Count > 0 ? e.Errors[0].ErrorMessage : null;
+    static string IdOf(string name) => name.Replace('[', '_').Replace(']', '_').Replace('.', '_');
+
+    void Box(string name, string? value, string label, string type = "text", string? placeholder = null,
+        int? maxLength = null, string? step = null, string? min = null)
+    {
+        var error = Err(name);
+        var id = IdOf(name);
+        if (ro)
+        {
+            var shown = type == "date" && DateOnly.TryParse(value, out var d) ? d.ToString("MMMM d, yyyy") : value;
+            <div class="pds-text @(string.IsNullOrWhiteSpace(shown) ? "text-slate-400" : "")">@(string.IsNullOrWhiteSpace(shown) ? "—" : shown)</div>
+        }
+        else
+        {
+            <input id="@id" name="@name" value="@value" type="@type" aria-label="@label" maxlength="@maxLength"
+                   step="@step" min="@min" placeholder="@placeholder" aria-invalid="@(error is null ? null : "true")"
+                   aria-describedby="@(error is null ? null : id + "-error")"
+                   class="pds-input @(error is null ? "" : "border-rose-500 bg-rose-50") @(type == "number" ? "text-right tabular-nums" : "")" />
+            if (error is not null)
+            {
+                <p id="@(id)-error" class="pds-error">@error</p>
+            }
+        }
+    }
+}
+
+<section class="pds-sheet" data-cto-form>
+    <h2 class="pds-sheet-title">Application for Availment of Compensatory Time-Off (CTO)</h2>
+    <p class="pds-caption">HRDS-PAD Form No. 08, Revised January 2015</p>
+
+    <div class="pds-grid grid-cols-1 border-t-2 border-slate-400 sm:grid-cols-2">
+        <div class="pds-label"><span class="pds-label-text">Name of employee</span></div>
+        <div class="pds-label"><span class="pds-label-text">Position</span></div>
+        <div class="pds-value"><div class="pds-text">@s.FormalName</div></div>
+        <div class="pds-value"><div class="pds-text @(s.Position is null ? "text-slate-400" : "")">@(s.Position ?? "—")</div></div>
+        <div class="pds-label"><span class="pds-label-text">Office</span></div>
+        <div class="pds-label"><span class="pds-label-text">Date of filing</span></div>
+        <div class="pds-value"><div class="pds-text">@(s.OfficeDepartment ?? "—")</div></div>
+        <div class="pds-value"><div class="pds-text">@Model.DateOfFiling.ToString("MMMM d, yyyy")</div></div>
+    </div>
+
+    <p class="pds-caption">Name, position and office come from your account and service record.</p>
+
+    <div class="pds-grid grid-cols-1 border-t-2 border-slate-400 sm:grid-cols-2">
+        <div class="pds-label"><span class="pds-label-text">Number of hours applied for</span></div>
+        <div class="pds-label"><span class="pds-label-text">Inclusive dates</span></div>
+
+        <div class="pds-value space-y-1">
+            @{
+                Box("Form.HoursUsed", f.HoursUsed, "Hours applied for", "number", step: "4", min: "4");
+            }
+            @if (!ro)
+            {
+                <p class="pds-caption">In blocks of four or eight hours. Eight hours is one day.</p>
+            }
+        </div>
+
+        <div class="pds-value space-y-2">
+            <div class="grid grid-cols-2 gap-2">
+                <div><span class="pds-sub">From</span>@{
+                    Box("Form.DateFrom", f.DateFrom, "First day off", "date");
+                }
+            </div>
+            <div><span class="pds-sub">To</span>@{
+                Box("Form.DateTo", f.DateTo, "Last day off", "date");
+            }
+        </div>
+    </div>
+    <div>
+        <span class="pds-sub">As printed</span>
+        @{
+            Box("Form.InclusiveDates", f.InclusiveDates, "Inclusive dates as printed", placeholder: "Left blank, built from the dates", maxLength: 500);
+        }
+    </div>
+    @if (!ro)
+    {
+        <p class="pds-caption">At most @CtoRules.MaxConsecutiveDays consecutive days in one availment.</p>
+    }
+</div>
+</div>
+
+<div class="pds-grid grid-cols-1 border-t-2 border-slate-400">
+    <div class="pds-label"><span class="pds-label-text">Purpose</span></div>
+    <div class="pds-value">
+        @if (ro)
+        {
+            <div class="pds-text @(string.IsNullOrWhiteSpace(f.Purpose) ? "text-slate-400" : "")">@(string.IsNullOrWhiteSpace(f.Purpose) ? "—" : f.Purpose)</div>
+        }
+        else
+        {
+            var error = Err("Form.Purpose");
+            <textarea id="Form_Purpose" name="Form.Purpose" rows="2" maxlength="500" aria-label="Purpose"
+                      aria-invalid="@(error is null ? null : "true")"
+                      class="pds-input @(error is null ? "" : "border-rose-500 bg-rose-50")">@f.Purpose</textarea>
+            if (error is not null)
+            {
+                <p class="pds-error">@error</p>
+            }
+        }
+    </div>
+</div>
+
+<div class="border-t-2 border-slate-400 bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-600">
+    <p class="font-semibold text-slate-700">Printed on the form:</p>
+    <ol class="mt-1 list-decimal space-y-0.5 pl-5">
+        <li>The CTO may be availed of in blocks of four (4) or eight (8) hours.</li>
+        <li>The employee may use the CTO continuously up to a maximum of five (5) consecutive days per single availment, or on a staggered basis within the year.</li>
+        <li>The employee must first obtain approval from the head of office regarding the schedule of availment of CTO.</li>
+        <li>Attach approved Certificate of COC Earned (prescribed form under Joint CSC-DBM Circular No. 2, series of 2004) for validation purposes.</li>
+    </ol>
+</div>
+</section>

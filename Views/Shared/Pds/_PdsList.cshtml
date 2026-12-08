@@ -1,0 +1,87 @@
+﻿@model PdsListModel
+@{
+    var w = Model.Workspace;
+    var s = Model.Section;
+    var rows = w.Rows(s).ToList();
+    var empty = (IReadOnlyDictionary<string, string?>)new Dictionary<string, string?>();
+
+    if (!w.ReadOnly)
+    {
+        // References always show three slots; education starts with one blank school.
+        var minimum = s.FixedRows ?? (s.StartWithBlankRow ? 1 : 0);
+        while (rows.Count < minimum)
+        {
+            rows.Add(empty);
+        }
+    }
+}
+
+@if (w.ReadOnly)
+{
+    if (rows.Count == 0)
+    {
+        <p class="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500">None recorded (N/A).</p>
+    }
+    else
+    {
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+            <table class="data-table-grid">
+                <thead>
+                    <tr>
+                        <th class="w-10 text-center">#</th>
+                        @foreach (var f in s.Fields)
+                        {
+                            <th class="min-w-32">@f.Label</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < rows.Count; i++)
+                    {
+                        <tr>
+                            <td class="text-center tabular-nums text-slate-500">@(i + 1)</td>
+                            @foreach (var f in s.Fields)
+                            {
+                                var display = PdsBinder.Display(rows[i].GetValueOrDefault(f.Name), f, w.CountryNames);
+                                <td class="@(display == ExportFormat.NotApplicable ? "text-slate-400" : "text-slate-800")">@display</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    return;
+}
+
+<div class="space-y-3" data-list-editor data-prefix="@s.Prefix" data-max-rows="@(s.FixedRows ?? s.MaxRows)">
+    @if (s.Hint is not null)
+    {
+        <p class="text-sm text-slate-500">@s.Hint</p>
+    }
+
+    <div class="space-y-3" data-list-rows>
+        @for (var i = 0; i < rows.Count; i++)
+        {
+            var row = new PdsListRowModel(w, s, i.ToString(System.Globalization.CultureInfo.InvariantCulture), i + 1, rows[i]);
+            <partial name="~/Views/Shared/Pds/_PdsListRow.cshtml" model="row" />
+        }
+    </div>
+
+    <p class="@(rows.Count > 0 ? "hidden" : "") rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500" data-list-empty>
+        Nothing recorded yet. Leave it empty if this section does not apply to you.
+    </p>
+
+    @if (s.FixedRows is null)
+    {
+        var template = new PdsListRowModel(w, s, "__index__", 0, empty);
+        <template data-list-template>
+            <partial name="~/Views/Shared/Pds/_PdsListRow.cshtml" model="template" />
+        </template>
+        <button type="button" data-list-add
+                class="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 px-4 py-3 text-sm font-semibold text-brand-700 transition hover:border-brand-400 hover:bg-brand-50/50">
+            @Icons.Render("plus", "h-4 w-4") @s.AddLabel
+        </button>
+        <p class="hidden text-center text-xs text-slate-500" data-list-limit>You have reached the limit of @s.MaxRows entries.</p>
+    }
+</div>

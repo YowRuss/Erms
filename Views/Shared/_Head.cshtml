@@ -1,0 +1,40 @@
+@inject Microsoft.Extensions.Options.IOptions<AppOptions> AppConfig
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light" />
+<title>@(ViewData["Title"] is string title ? $"{title} · {AppConfig.Value.Name}" : AppConfig.Value.Name)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
+
+@* Tailwind CSS v4 (browser build). For production you can swap this for a CSS file compiled with the Tailwind CLI. *@
+<script src="https://cdn.jsdelivr.net/npm/@@tailwindcss/browser@4"></script>
+<style type="text/tailwindcss">
+    @@theme {
+        --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+        --color-brand-50: #f0f4fb;
+        --color-brand-100: #dde6f6;
+        --color-brand-200: #c2d2ef;
+        --color-brand-300: #98b4e3;
+        --color-brand-400: #6a8fd4;
+        --color-brand-500: #4a6fc6;
+        --color-brand-600: #3956ad;
+        --color-brand-700: #2f468d;
+        --color-brand-800: #2a3c73;
+        --color-brand-900: #26345f;
+        --color-brand-950: #161d38;
+
+        --color-gold-50: #fffaeb;
+        --color-gold-100: #fef0c7;
+        --color-gold-200: #fde08a;
+        --color-gold-300: #fcd98a;
+        --color-gold-400: #f8c44d;
+        --color-gold-500: #eaa715;
+        --color-gold-600: #c6850c;
+        --color-gold-700: #9d600e;
+        --color-gold-800: #814c13;
+        --color-gold-900: #6d3f15;
+    }
+</style>
+<link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />

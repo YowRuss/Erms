@@ -1,0 +1,108 @@
+﻿@model CtoReviewViewModel
+@inject IAppClock Clock
+@{
+    ViewData["Title"] = $"CTO · {Model.Subject.FullName}";
+    var ms = ViewContext.ViewData.ModelState;
+    var formErrors = ms.Where(kv => kv.Value?.Errors.Count > 0).SelectMany(kv => kv.Value!.Errors.Select(e => e.ErrorMessage)).ToList();
+    var b = Model.Balance;
+}
+
+<div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div class="min-w-0">
+        <a href="@Model.BackUrl" class="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700">
+            @Icons.Render("chevron-left", "h-4 w-4") @Model.BackLabel
+        </a>
+        <h1 class="mt-1 text-2xl font-semibold tracking-tight text-slate-900">@Model.Subject.FullName</h1>
+        <p class="mt-1 text-sm text-slate-500">
+            Filed @Model.DateOfFiling.ToString("MMMM d, yyyy")
+            @if (Model.ReviewedAt is DateTime at)
+            {
+                <span>· @Model.Status.ToLowerInvariant() by @(Model.ReviewedBy ?? "HR") on @Clock.ToLocal(at).ToString("MMM d, yyyy h:mm tt")</span>
+            }
+        </p>
+    </div>
+    <div class="flex shrink-0 items-center gap-2">
+        <span class="@Badges.ForRequestStatus(Model.Status)">@Model.Status[..1]@Model.Status[1..].ToLowerInvariant()</span>
+        <a href="@Model.PreviewUrl" class="btn btn-secondary">@Icons.Render("eye", "h-4 w-4") Preview &amp; print</a>
+    </div>
+</div>
+
+<partial name="~/Views/Shared/Cto/_CtoForm.cshtml"
+         model="new CtoFormContext(Model.Form, Model.Subject, Model.DateOfFiling, true)" />
+
+@* ---------------------------------------------------------------- 7. details of action on application *@
+<section class="pds-sheet mt-6">
+    <h2 class="pds-sheet-title">7. Details of action on application</h2>
+
+    <div class="pds-grid grid-cols-1 border-t-2 border-slate-400 lg:grid-cols-2">
+        <div class="pds-label"><span class="pds-label-text">7.A Certification of CTO credits</span></div>
+        <div class="pds-label"><span class="pds-label-text">7.B Recommendation</span></div>
+
+        <div class="pds-value">
+            <table class="w-full text-sm">
+                <tbody class="tabular-nums">
+                    @{
+                        var settled = Model.Status == LeaveStatuses.Approved;
+                        // A disapproved application charges nothing, whatever was worked out when it was filed.
+                        var charged = Model.Status == LeaveStatuses.Disapproved ? 0m : Model.HoursUsed;
+                        // "Already used" excludes this one when it has been approved (its hours are the row below).
+                        var alreadyUsed = b.Used - (settled ? charged : 0m);
+                        var remaining = b.Earned - alreadyUsed - charged;
+                    }
+                    <tr><td class="py-1 italic text-slate-600">Hours earned</td><td class="py-1 text-right">@b.Earned.ToString("0.##")</td></tr>
+                    <tr><td class="py-1 italic text-slate-600">Hours already used</td><td class="py-1 text-right">@alreadyUsed.ToString("0.##")</td></tr>
+                    <tr><td class="py-1 italic text-slate-600">This application</td><td class="py-1 text-right">@charged.ToString("0.##")</td></tr>
+                    <tr class="border-t border-slate-300 font-semibold"><td class="py-1 italic">Remaining after it</td><td class="py-1 text-right">@remaining.ToString("0.##")</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="pds-value">
+            @* Outside the CanDecide branch: a decision refused because someone else got there first still has to say so. *@
+            @if (formErrors.Count > 0)
+            {
+                <div class="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
+                    <ul class="list-disc space-y-0.5 pl-4">
+                        @foreach (var message in formErrors)
+                        {
+                            <li>@message</li>
+                        }
+                    </ul>
+                </div>
+            }
+            @if (Model.CanDecide)
+            {
+                <form method="post" action="@Model.DecisionUrl" asp-antiforgery="true" novalidate class="space-y-4">
+                    <fieldset class="flex flex-col gap-0.5">
+                        <legend class="pds-sub">Decision</legend>
+                        <label class="pds-choice">
+                            <input type="radio" name="Decision.Decision" value="@LeaveStatuses.Approved" class="pds-check" required />
+                            <span class="text-slate-800">Approval</span>
+                        </label>
+                        <label class="pds-choice">
+                            <input type="radio" name="Decision.Decision" value="@LeaveStatuses.Disapproved" class="pds-check" />
+                            <span class="text-slate-800">Disapproval due to</span>
+                        </label>
+                    </fieldset>
+
+                    <div>
+                        <span class="pds-sub">Remarks <span class="font-normal normal-case text-slate-400">(required to disapprove; printed on the form)</span></span>
+                        <textarea name="Decision.HrRemarks" rows="3" maxlength="1000" class="pds-input" aria-label="Remarks">@Model.HrRemarks</textarea>
+                    </div>
+
+                    <div class="flex gap-2">
+                        <button type="submit" class="btn btn-primary">@Icons.Render("check-circle", "h-4 w-4") Record decision</button>
+                        <a href="@Model.BackUrl" class="btn btn-ghost">Cancel</a>
+                    </div>
+                </form>
+            }
+            else
+            {
+                <div class="space-y-2">
+                    <div><span class="pds-sub">Decision</span><div class="pds-text">@(Model.Status == LeaveStatuses.Approved ? "Approval" : "Disapproval")</div></div>
+                    <div><span class="pds-sub">Remarks</span><div class="pds-text @(Model.HrRemarks is null ? "text-slate-400" : "")">@(Model.HrRemarks ?? "—")</div></div>
+                </div>
+            }
+        </div>
+    </div>
+</section>

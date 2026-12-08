@@ -1,0 +1,132 @@
+@* Who signs an official form. One page, used by both the Leave form and the CTO form settings; the
+   model carries the wording that differs between them. The forms themselves are prescribed by the
+   issuing agency, so only the people and the office are editable here. *@
+@model FormTemplateViewModel
+@inject IAppClock Clock
+@{
+    ViewData["Title"] = Model.Heading;
+    var f = Model.Form;
+    var ms = ViewContext.ViewData.ModelState;
+    string? Err(string key) => ms.TryGetValue(key, out var e) && e.Errors.Count > 0 ? e.Errors[0].ErrorMessage : null;
+    var formError = Err(string.Empty);
+
+    const string Field = "input mt-1 w-full";
+
+    void Line(string name, string? value, string label, string? hint = null, int maxLength = 150)
+    {
+        var key = $"Form.{name}";
+        var error = Err(key);
+        <div>
+            <label for="@key" class="text-sm font-medium text-slate-700">@label</label>
+            @if (hint is not null)
+            {
+                <p class="text-xs text-slate-500">@hint</p>
+            }
+            <input id="@key" name="@key" value="@value" maxlength="@maxLength"
+                   class="@Field @(error is null ? "" : "border-rose-500 bg-rose-50")" />
+            @if (error is not null)
+            {
+                <p class="mt-1 text-xs text-rose-600">@error</p>
+            }
+        </div>
+    }
+
+    void Block(string name, string? value, string label)
+    {
+        var key = $"Form.{name}";
+        var error = Err(key);
+        <div>
+            <label for="@key" class="text-sm font-medium text-slate-700">@label</label>
+            <p class="text-xs text-slate-500">One line per row of the signature block, up to @FormTemplateService.MaxPositionLines.</p>
+            <textarea id="@key" name="@key" rows="3" maxlength="500"
+                      class="@Field font-mono text-xs leading-relaxed @(error is null ? "" : "border-rose-500 bg-rose-50")">@value</textarea>
+            @if (error is not null)
+            {
+                <p class="mt-1 text-xs text-rose-600">@error</p>
+            }
+        </div>
+    }
+
+    void Signatory(string role, string nameField, string? nameValue, string positionField, string? positionValue, bool multiline)
+    {
+        <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="border-b border-slate-200 bg-slate-50 px-5 py-3">
+                <h2 class="text-base font-semibold text-slate-900">@role</h2>
+            </div>
+            <div class="grid gap-4 p-5 sm:grid-cols-2">
+                @{
+                    Line(nameField, nameValue, "Name", "As it should print, in capitals.");
+                }
+                @if (multiline)
+                {
+                    Block(positionField, positionValue, "Position");
+                }
+                else
+                {
+                    Line(positionField, positionValue, "Position");
+                }
+            </div>
+        </section>
+    }
+}
+
+<div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div class="min-w-0">
+        <a href="@Model.BackUrl" class="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700">
+            @Icons.Render("chevron-left", "h-4 w-4") @Model.BackLabel
+        </a>
+        <h1 class="mt-1 flex items-center gap-2 text-2xl font-semibold tracking-tight text-slate-900">
+            @Icons.Render(Model.Icon, "h-6 w-6 text-brand-700") @Model.Heading
+        </h1>
+        <p class="mt-1 max-w-2xl text-sm text-slate-500">@Model.Intro</p>
+    </div>
+    <a href="@Model.PreviewUrl" class="btn btn-secondary shrink-0">@Icons.Render("eye", "h-4 w-4") See a sample</a>
+</div>
+
+@if (Model.IsDefault)
+{
+    <div class="mb-5 flex items-start gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-5 py-3 text-sm text-slate-600">
+        @Icons.Render("info", "mt-0.5 h-4 w-4 shrink-0 text-brand-600")
+        <p>These are the names that came with the @Model.FormName template. Saving replaces them everywhere that form is printed.</p>
+    </div>
+}
+else if (Model.UpdatedAt is DateTime when)
+{
+    <p class="mb-5 text-sm text-slate-500">
+        Last changed @Clock.ToLocal(when).ToString("MMMM d, yyyy h:mm tt")@(Model.UpdatedBy is null ? "" : $" by {Model.UpdatedBy}").
+    </p>
+}
+
+<form method="post" action="@Model.SaveUrl" asp-antiforgery="true" novalidate data-dirty-guard="clean" class="space-y-5">
+    @if (formError is not null)
+    {
+        <div class="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-3 text-sm text-rose-800" role="alert">
+            <p class="flex items-center gap-2 font-semibold">@Icons.Render("alert", "h-4 w-4 shrink-0") @formError</p>
+        </div>
+    }
+
+    <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div class="border-b border-slate-200 bg-slate-50 px-5 py-3">
+            <h2 class="text-base font-semibold text-slate-900">Office</h2>
+        </div>
+        <div class="p-5 sm:max-w-md">
+            @{
+                Line("OfficeDepartment", f.OfficeDepartment, "Office or department",
+                        "Printed when the employee's own service record names no station.", 255);
+            }
+        </div>
+    </section>
+
+    @{
+        Signatory(Model.CertifierLabel, "CertifierName", f.CertifierName, "CertifierPosition", f.CertifierPosition, false);
+        Signatory("Recommends approval", "RecommenderName", f.RecommenderName, "RecommenderPosition", f.RecommenderPosition, false);
+        Signatory(Model.ShortApproverLabel, "ApproverShortName", f.ApproverShortName, "ApproverShortPosition", f.ApproverShortPosition, true);
+        Signatory(Model.LongApproverLabel, "ApproverLongName", f.ApproverLongName, "ApproverLongPosition", f.ApproverLongPosition, true);
+    }
+
+    <div class="sticky bottom-0 z-10 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white/95 px-3 py-2.5 shadow-lg backdrop-blur sm:justify-between sm:px-5 sm:py-3">
+        <p class="hidden text-xs text-slate-500 sm:block">Applies to every @Model.FormName printed from now on. Forms already printed are unchanged.</p>
+        <a href="@Model.BackUrl" class="btn btn-ghost hidden sm:inline-flex">Cancel</a>
+        <button type="submit" class="btn btn-primary flex-1 sm:flex-none">@Icons.Render("check-circle", "h-4 w-4") Save signatories</button>
+    </div>
+</form>

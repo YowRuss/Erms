@@ -1,0 +1,69 @@
+@inject Microsoft.Extensions.Options.IOptions<AppOptions> AppConfig
+@{
+    var app = AppConfig.Value;
+}
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <partial name="_Head" />
+</head>
+<body class="min-h-full bg-white font-sans text-slate-800 antialiased">
+    <div class="grid min-h-screen lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+        <!-- Brand panel -->
+        <section class="relative hidden overflow-hidden bg-brand-950 p-12 text-white lg:flex lg:flex-col lg:justify-between">
+            <div class="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-brand-700/40 blur-3xl"></div>
+            <div class="pointer-events-none absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-gold-500/10 blur-3xl"></div>
+            <svg class="pointer-events-none absolute inset-0 h-full w-full opacity-[0.07]" aria-hidden="true">
+                <defs>
+                    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+                        <path d="M32 0H0V32" fill="none" stroke="white" stroke-width="1" />
+                    </pattern>
+                </defs>
+                <rect width="100%" height="100%" fill="url(#grid)" />
+            </svg>
+
+            <div class="relative flex items-center gap-3">
+                <div class="grid h-11 w-11 place-items-center rounded-xl bg-gold-400 font-bold text-brand-950">ER</div>
+                <div class="leading-tight">
+                    <p class="font-semibold tracking-wide">@app.Name</p>
+                    <p class="text-xs text-brand-300">@app.OrganizationName</p>
+                </div>
+            </div>
+
+            <div class="relative max-w-md">
+                <h2 class="text-4xl font-semibold leading-tight tracking-tight">
+                    Every employee record,<br /><span class="text-gold-400">one secure place.</span>
+                </h2>
+                <p class="mt-5 text-[15px] leading-relaxed text-brand-200">
+                    Personal Data Sheets, SALN, service records and leave credits, kept current by HR and open to every employee.
+                </p>
+                <ul class="mt-8 space-y-3 text-sm text-brand-100">
+                    <li class="flex items-center gap-3">@Icons.Render("shield", "h-5 w-5 text-gold-400") Role-based access for employees, HR and administrators</li>
+                    <li class="flex items-center gap-3">@Icons.Render("clipboard", "h-5 w-5 text-gold-400") CS Form 212, CSC Form 6 and SALN outputs</li>
+                    <li class="flex items-center gap-3">@Icons.Render("calendar", "h-5 w-5 text-gold-400") Leave credits tracked to the day</li>
+                </ul>
+            </div>
+
+            <p class="relative text-xs text-brand-300">&copy; @DateTime.Now.Year @app.OrganizationName</p>
+        </section>
+
+        <!-- Form panel -->
+        <section class="flex items-center justify-center px-5 py-12 sm:px-10">
+            <div class="w-full max-w-sm">
+                <div class="mb-10 flex items-center gap-3 lg:hidden">
+                    <div class="grid h-10 w-10 place-items-center rounded-xl bg-brand-950 text-sm font-bold text-gold-400">ER</div>
+                    <div class="leading-tight">
+                        <p class="font-semibold text-slate-900">@app.Name</p>
+                        <p class="text-xs text-slate-500">@app.OrganizationName</p>
+                    </div>
+                </div>
+                <partial name="_Alerts" />
+                @RenderBody()
+            </div>
+        </section>
+    </div>
+
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

@@ -1,0 +1,149 @@
+﻿@model UserIndexViewModel
+@inject IAppClock Clock
+@{
+    ViewData["Title"] = "User accounts";
+    var q = Model.Query;
+    var currentTab = string.IsNullOrEmpty(q.Tab) ? Erms.Services.Accounts.AccountService.Tabs.All : q.Tab;
+    var tabs = new (string Key, string Label)[]
+    {
+        (Erms.Services.Accounts.AccountService.Tabs.All, "All"),
+        (Erms.Services.Accounts.AccountService.Tabs.Staff, "HR & Admin"),
+        (Erms.Services.Accounts.AccountService.Tabs.Teaching, "Teaching"),
+        (Erms.Services.Accounts.AccountService.Tabs.NonTeaching, "Non-Teaching"),
+        (Erms.Services.Accounts.AccountService.Tabs.Inactive, "Inactive"),
+    };
+}
+
+<div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+        <h1 class="text-2xl font-semibold tracking-tight text-slate-900">User accounts</h1>
+        <p class="mt-1 text-sm text-slate-500">
+            @(Model.CanCreateStaff ? "Create employee, HR and Admin accounts." : "Create employee accounts. HR and Admin accounts are created by an Admin.")
+        </p>
+    </div>
+    <div class="flex gap-2">
+        @if (Model.CanCreateStaff)
+        {
+            <a asp-action="Create" asp-route-role="@RoleIds.Hr" class="btn btn-secondary">@Icons.Render("plus", "h-4 w-4") New HR account</a>
+        }
+        <a asp-action="Create" class="btn btn-primary">@Icons.Render("plus", "h-4 w-4") New account</a>
+    </div>
+</div>
+
+@if (Model.NewAccount is { } created)
+{
+    <section class="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5" role="status">
+        <div class="flex items-start gap-3">
+            <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700">@Icons.Render("check-circle", "h-5 w-5")</span>
+            <div class="min-w-0 flex-1">
+                <h2 class="font-semibold text-emerald-900">Account created: @created.FullName <span class="@Badges.ForRoleLabel(created.RoleLabel) ml-1 align-middle">@created.RoleLabel</span></h2>
+                <p class="mt-1 text-sm text-emerald-800">Give these sign-in details to the person. The password is shown only this once and must be changed at first sign-in.</p>
+                <dl class="mt-4 grid gap-3 sm:grid-cols-2">
+                    <div class="rounded-xl border border-emerald-200 bg-white px-4 py-3">
+                        <dt class="text-xs font-medium text-slate-500">Username</dt>
+                        <dd class="mt-0.5 flex items-center justify-between gap-2">
+                            <code class="truncate font-mono text-[15px] text-slate-900" id="newUsername">@created.Username</code>
+                            <button type="button" class="btn btn-ghost px-2 py-1 text-xs" data-copy="#newUsername">Copy</button>
+                        </dd>
+                    </div>
+                    <div class="rounded-xl border border-emerald-200 bg-white px-4 py-3">
+                        <dt class="text-xs font-medium text-slate-500">Temporary password</dt>
+                        <dd class="mt-0.5 flex items-center justify-between gap-2">
+                            <code class="truncate font-mono text-[15px] text-slate-900" id="newPassword">@created.TemporaryPassword</code>
+                            <button type="button" class="btn btn-ghost px-2 py-1 text-xs" data-copy="#newPassword">Copy</button>
+                        </dd>
+                    </div>
+                </dl>
+            </div>
+        </div>
+    </section>
+}
+
+<div class="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <nav class="flex gap-1 overflow-x-auto border-b border-slate-200 px-3 pt-3" aria-label="Account groups">
+        @foreach (var (key, label) in tabs)
+        {
+            var active = key == currentTab;
+            <a asp-action="Index" asp-route-tab="@key" asp-route-search="@q.Search"
+               class="-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 pb-3 text-sm font-medium @(active ? "border-brand-700 text-brand-800" : "border-transparent text-slate-500 hover:text-slate-800")">
+                @label
+                <span class="rounded-full px-2 py-0.5 text-xs tabular-nums @(active ? "bg-brand-100 text-brand-800" : "bg-slate-100 text-slate-500")">@Model.TabCounts.GetValueOrDefault(key)</span>
+            </a>
+        }
+    </nav>
+
+    <form method="get" asp-action="Index" class="flex gap-3 border-b border-slate-200 p-4">
+        <input type="hidden" name="tab" value="@q.Tab" />
+        <div class="relative flex-1">
+            <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">@Icons.Render("search", "h-4 w-4")</span>
+            <input type="search" name="search" value="@q.Search" placeholder="Search by name, username or e-mail" class="input pl-9" aria-label="Search accounts" />
+        </div>
+        <button type="submit" class="btn btn-secondary">Search</button>
+    </form>
+
+    @if (Model.Results.Items.Count == 0)
+    {
+        <div class="px-6 py-16 text-center">
+            <div class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-slate-100 text-slate-400">@Icons.Render("users", "h-6 w-6")</div>
+            <p class="mt-4 font-medium text-slate-900">No accounts here</p>
+            <p class="mt-1 text-sm text-slate-500">@(string.IsNullOrWhiteSpace(q.Search) ? "Create one with New account." : "Try a different search.")</p>
+        </div>
+    }
+    else
+    {
+        <div class="overflow-x-auto">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Name</th>
+                        <th scope="col">Type</th>
+                        <th scope="col">Position</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">PDS</th>
+                        <th scope="col">Created</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in Model.Results.Items)
+                    {
+                        <tr>
+                            <td>
+                                <p class="font-medium text-slate-900">@a.FullName</p>
+                                <p class="text-xs text-slate-500">@a.Username</p>
+                            </td>
+                            <td><span class="@Badges.ForRoleLabel(a.RoleLabel)">@a.RoleLabel</span></td>
+                            <td class="text-slate-700">@(a.PositionName ?? "—")</td>
+                            <td>
+                                @if (a.Status == UserStatuses.Active)
+                                {
+                                    <span class="@Badges.Base bg-emerald-50 text-emerald-700 ring-emerald-600/20">Active</span>
+                                    if (a.MustChangePassword)
+                                    {
+                                        <span class="ml-1 text-xs text-slate-400" title="Still on a temporary password; must change it at next sign-in">· temporary password</span>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="@Badges.Base bg-slate-100 text-slate-600 ring-slate-500/20">Inactive</span>
+                                }
+                            </td>
+                            <td class="text-slate-600">@(a.PdsStatus ?? "—")</td>
+                            <td class="whitespace-nowrap text-slate-500">@Clock.ToLocal(a.CreatedAt).ToString("MMM d, yyyy")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        var pager = PagerModel.From(Model.Results, page => Url.Action("Index", new { q.Tab, q.Search, page })!);
+        <partial name="_Pagination" model="pager" />
+    }
+</div>
+
+@section Scripts {
+    <script>
+        document.querySelectorAll("[data-copy]").forEach(btn => btn.addEventListener("click", async () => {
+            const text = document.querySelector(btn.dataset.copy)?.textContent ?? "";
+            try { await navigator.clipboard.writeText(text.trim()); btn.textContent = "Copied"; setTimeout(() => (btn.textContent = "Copy"), 1500); } catch { }
+        }));
+    </script>
+}

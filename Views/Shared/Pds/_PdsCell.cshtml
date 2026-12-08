@@ -1,0 +1,80 @@
+﻿@* One answer box of the form-style sheet: a borderless input (or the saved text when read-only), its caption and error. *@
+@model PdsFieldModel
+@{
+    var f = Model.Field;
+    var id = Model.Id;
+    var error = ViewContext.ViewData.ModelState.TryGetValue(Model.Name, out var entry) ? entry.Errors.FirstOrDefault()?.ErrorMessage : null;
+    var css = "pds-input" + (error is null ? "" : " input-validation-error");
+    var errorId = error is null ? null : $"{id}-error";
+}
+
+@if (Model.ReadOnly)
+{
+    var display = PdsBinder.Display(Model.Value, f, Model.CountryNames);
+    <div class="pds-text @(display == ExportFormat.NotApplicable ? "text-slate-400" : "")">@display</div>
+}
+else
+{
+    switch (f.Type)
+    {
+        case PdsFieldType.Select:
+        case PdsFieldType.YesNo:
+            var options = f.Type == PdsFieldType.YesNo ? PdsSchema.YesNoOptions : f.Options ?? [];
+            <select id="@id" name="@Model.Name" class="@css" aria-label="@f.Label" aria-describedby="@errorId">
+                <option value="">Select…</option>
+                @foreach (var o in options)
+                {
+                    <option value="@o.Value" selected="@(o.Value == Model.Value)">@o.Label</option>
+                }
+            </select>
+            break;
+
+        case PdsFieldType.Country:
+            <select id="@id" name="@Model.Name" class="@css" aria-label="@f.Label" aria-describedby="@errorId">
+                <option value="">Select country…</option>
+                @foreach (var c in Model.Countries)
+                {
+                    var value = c.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    <option value="@value" selected="@(value == Model.Value)">@c.Name</option>
+                }
+            </select>
+            break;
+
+        case PdsFieldType.Psgc:
+            @* Filled from /api/psgc by site.js (or turned into a text box when no PSGC data is imported). *@
+            <select id="@id" name="@Model.Name" class="@css" data-psgc-level="@f.PsgcLevel" data-value="@Model.Value" aria-label="@f.Label" aria-describedby="@errorId">
+                @if (Model.Value is null)
+                {
+                    <option value="">Loading…</option>
+                }
+                else
+                {
+                    <option value="@Model.Value" selected>@Model.Value</option>
+                }
+            </select>
+            break;
+
+        case PdsFieldType.Date:
+            <input id="@id" name="@Model.Name" type="date" value="@Model.Value" class="@css" min="1900-01-01" aria-label="@f.Label" aria-describedby="@errorId" />
+            break;
+
+        case PdsFieldType.Decimal:
+        case PdsFieldType.Money:
+            <input id="@id" name="@Model.Name" value="@Model.Value" class="@css" inputmode="decimal" maxlength="20" placeholder="@f.Hint" aria-label="@f.Label" aria-describedby="@errorId" />
+            break;
+
+        default:
+            <input id="@id" name="@Model.Name" value="@Model.Value" class="@css @(f.Upper ? "uppercase" : "")" maxlength="@f.MaxLength" aria-label="@f.Label" aria-describedby="@errorId" />
+            break;
+    }
+}
+
+@if (Model.Caption is not null)
+{
+    <div class="pds-caption">@Model.Caption</div>
+}
+
+@if (error is not null)
+{
+    <span id="@errorId" class="pds-error">@error</span>
+}

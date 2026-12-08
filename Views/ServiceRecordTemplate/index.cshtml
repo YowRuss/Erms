@@ -1,0 +1,145 @@
+@model ServiceRecordTemplateViewModel
+@inject IAppClock Clock
+@{
+    ViewData["Title"] = "Service Record template";
+    var f = Model.Form;
+    var ms = ViewContext.ViewData.ModelState;
+    string? Err(string key) => ms.TryGetValue(key, out var e) && e.Errors.Count > 0 ? e.Errors[0].ErrorMessage : null;
+    var formError = Err(string.Empty);
+
+    const string Field = "input mt-1 w-full";
+    const string Area = "input mt-1 w-full font-mono text-xs leading-relaxed";
+
+    void Line(string name, string? value, string label, string? hint = null, int maxLength = 150)
+    {
+        var error = Err(name);
+        <div>
+            <label for="@name" class="text-sm font-medium text-slate-700">@label</label>
+            @if (hint is not null)
+            {
+                <p class="text-xs text-slate-500">@hint</p>
+            }
+            <input id="@name" name="@name" value="@value" maxlength="@maxLength"
+                   class="@Field @(error is null ? "" : "border-rose-500 bg-rose-50")" />
+            @if (error is not null)
+            {
+                <p class="mt-1 text-xs text-rose-600">@error</p>
+            }
+        </div>
+    }
+
+    void Paragraph(string name, string? value, string label, string hint, int rows, int maxLength)
+    {
+        var error = Err(name);
+        <div>
+            <label for="@name" class="text-sm font-medium text-slate-700">@label</label>
+            <p class="text-xs text-slate-500">@hint</p>
+            <textarea id="@name" name="@name" rows="@rows" maxlength="@maxLength"
+                      class="@Area @(error is null ? "" : "border-rose-500 bg-rose-50")">@value</textarea>
+            @if (error is not null)
+            {
+                <p class="mt-1 text-xs text-rose-600">@error</p>
+            }
+        </div>
+    }
+}
+
+<div class="mb-6 flex flex-col gap-1">
+    <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Service Record template</h1>
+    <p class="text-sm text-slate-500">
+        The wording printed on every Service Record. Change it here when the division, the school or the principal
+        changes — no new template file is needed. The table itself comes from each employee's own record.
+    </p>
+</div>
+
+<form method="post" asp-action="Save" asp-antiforgery="true" novalidate data-dirty-guard="clean" class="grid gap-6 lg:grid-cols-12 lg:items-start">
+    <div class="space-y-6 lg:col-span-8">
+        @if (formError is not null)
+        {
+            <p class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">@formError</p>
+        }
+
+        <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="border-b border-slate-200 px-5 py-4">
+                <h2 class="text-base font-semibold text-slate-900">Letterhead</h2>
+                <p class="mt-1 text-sm text-slate-500">The five centred lines above the title. Leave a line blank to drop it.</p>
+            </div>
+            <div class="space-y-4 p-5">
+                @{
+                    Line(nameof(f.Line1), f.Line1, "Line 1");
+                    Line(nameof(f.Line2), f.Line2, "Line 2");
+                    Line(nameof(f.Line3), f.Line3, "Line 3 (region)");
+                    Line(nameof(f.Line4), f.Line4, "Line 4 (schools division)");
+                    Line(nameof(f.Line5), f.Line5, "Line 5 (school or office)");
+                    Line(nameof(f.Title), f.Title, "Title", "Printed large, under the letterhead.", 100);
+                }
+            </div>
+        </section>
+
+        <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="border-b border-slate-200 px-5 py-4">
+                <h2 class="text-base font-semibold text-slate-900">Wording on the form</h2>
+                <p class="mt-1 text-sm text-slate-500">Each paragraph prints on fixed rows, so keep to the line counts below.</p>
+            </div>
+            <div class="space-y-4 p-5">
+                @{
+                    Paragraph(nameof(f.NameNote), f.NameNote, "Note beside the name",
+                        "Up to 3 lines, printed to the right of N A M E.", 3, 500);
+                    Paragraph(nameof(f.CertificationText), f.CertificationText, "Certification",
+                        "Up to 3 lines: \"THIS IS TO CERTIFY that the employee …\".", 4, 1000);
+                    Paragraph(nameof(f.IssuedText), f.IssuedText, "Issued in compliance with",
+                        "Up to 2 lines, printed under the table.", 3, 1000);
+                    Line(nameof(f.NothingFollows), f.NothingFollows, "End-of-table line", "Printed across the table after the last entry.", 100);
+                    Line(nameof(f.CertifiedCorrect), f.CertifiedCorrect, "Certified-correct label", null, 100);
+                    Paragraph(nameof(f.SealNote), f.SealNote, "Seal note",
+                        "Up to 2 lines, printed small to the left of the signature.", 2, 100);
+                }
+            </div>
+        </section>
+
+        <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="border-b border-slate-200 px-5 py-4">
+                <h2 class="text-base font-semibold text-slate-900">Signatory and footer</h2>
+            </div>
+            <div class="space-y-4 p-5">
+                @{
+                    Line(nameof(f.SignatoryName), f.SignatoryName, "Signatory", "Printed in capitals above the position.");
+                    Line(nameof(f.SignatoryPosition), f.SignatoryPosition, "Position");
+                    Line(nameof(f.PreparedBy), f.PreparedBy, "Prepared by", "Printed at the foot of the page; leave blank for no footer.");
+                }
+                <label class="pds-choice">
+                    <input type="checkbox" class="pds-check" name="@nameof(f.UseDitto)" value="true" checked="@f.UseDitto" />
+                    <span>
+                        Print a repeated value as &ldquo;-do-&rdquo;
+                        <small class="block text-xs text-slate-500">The way the form is filled in by hand: a value the same as the line above prints as -do-.</small>
+                    </span>
+                </label>
+            </div>
+        </section>
+    </div>
+
+    <aside class="space-y-4 lg:sticky lg:top-6 lg:col-span-4">
+        <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="border-b border-slate-200 px-5 py-4">
+                <h2 class="text-base font-semibold text-slate-900">Check it</h2>
+                <p class="mt-1 text-sm text-slate-500">
+                    @if (Model.UpdatedAt is DateTime at)
+                    {
+                        <span>Last changed @Clock.ToLocal(at).ToString("MMM d, yyyy h:mm tt").</span>
+                    }
+                    else
+                    {
+                        <span>Still the wording the form was supplied with.</span>
+                    }
+                </p>
+            </div>
+            <div class="space-y-3 p-5">
+                <button type="submit" class="btn btn-primary w-full">@Icons.Render("check-circle", "h-4 w-4") Save template</button>
+                <a href="@Model.PreviewUrl" class="btn btn-secondary w-full" title="A sample Service Record drawn with the saved wording">
+                    @Icons.Render("eye", "h-4 w-4") Preview a sample
+                </a>
+                <p class="text-xs text-slate-500">The sample uses the wording that is <strong>saved</strong>, so save before previewing.</p>
+            </div>
+        </section>
+    </aside>
+</form>

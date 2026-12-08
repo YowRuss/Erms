@@ -1,0 +1,11 @@
+@model StaffPdsViewModel
+@{
+    ViewData["Title"] = $"PDS · {Model.Employee.FullName}";
+    var header = new EmployeeHeaderModel(Model.Employee, "Pds");
+}
+
+<partial name="_EmployeeHeader" model="header" />
+
+<div class="mt-6">
+    <partial name="~/Views/Shared/Pds/_PdsWorkspace.cshtml" model="Model.Workspace" />
+</div>

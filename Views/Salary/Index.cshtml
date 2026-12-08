@@ -1,0 +1,143 @@
+﻿@* The salary schedules, and the rule that decides when a step falls due. *@
+@model SalaryMatrixListViewModel
+@inject IAppClock Clock
+@{
+    ViewData["Title"] = "Salary schedules";
+    var ms = ViewContext.ViewData.ModelState;
+    string? Err(string key) => ms.TryGetValue(key, out var x) && x.Errors.Count > 0 ? x.Errors[0].ErrorMessage : null;
+
+    void Box(string name, string? value, string label, string? hint = null, string type = "text")
+    {
+        var key = $"Form.{name}";
+        var error = Err(key);
+        <div>
+            <label for="@key" class="text-sm font-medium text-slate-700">@label</label>
+            @if (hint is not null)
+            {
+                <p class="text-xs text-slate-500">@hint</p>
+            }
+            <input id="@key" name="@key" value="@value" type="@type"
+                   class="input mt-1 w-full @(error is null ? "" : "border-rose-500 bg-rose-50")" />
+            @if (error is not null)
+            {
+                <p class="mt-1 text-xs text-rose-600">@error</p>
+            }
+        </div>
+    }
+}
+
+<div class="mb-6">
+    <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Salary schedules</h1>
+    <p class="mt-1 max-w-3xl text-sm text-slate-500">
+        One schedule per issuance of the Salary Standardization Law. Each starts on a date, and the one
+        in force on a given day decides what an employee earned that day &mdash; which is what leave forms print.
+    </p>
+</div>
+
+<div class="grid gap-6 lg:grid-cols-3">
+    <div class="space-y-6 lg:col-span-2">
+        <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="border-b border-slate-200 bg-slate-50 px-5 py-3">
+                <h2 class="text-base font-semibold text-slate-900">Schedules</h2>
+            </div>
+            @if (Model.Matrices.Count == 0)
+            {
+                <div class="px-5 py-10 text-center">
+                    <p class="text-sm font-medium text-slate-900">No salary schedule yet</p>
+                    <p class="mx-auto mt-1 max-w-md text-sm text-slate-500">
+                        Until one is loaded, leave forms fall back to the salary on the employee's service record.
+                    </p>
+                </div>
+            }
+            else
+            {
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Schedule</th>
+                            <th>Effective from</th>
+                            <th class="text-right">Grades</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var m in Model.Matrices)
+                        {
+                            <tr>
+                                <td>
+                                    <a asp-action="Edit" asp-route-id="@m.Id" class="font-medium text-slate-900 hover:text-brand-700">@m.Name</a>
+                                    @if (m.IsCurrent)
+                                    {
+                                        <span class="@Badges.Base ml-2 bg-emerald-50 text-emerald-700 ring-emerald-600/20">In force</span>
+                                    }
+                                    @if (m.Source is { Length: > 0 })
+                                    {
+                                        <p class="mt-0.5 text-xs text-slate-500">@m.Source</p>
+                                    }
+                                </td>
+                                <td>@m.EffectiveFrom.ToString("MMM d, yyyy")</td>
+                                <td class="text-right">
+                                    @if (m.CellCount == 0)
+                                    {
+                                        <span class="text-rose-600">empty</span>
+                                    }
+                                    else
+                                    {
+                                        @m.GradeCount
+                                    }
+                                </td>
+                                <td class="text-right">
+                                    <form method="post" asp-action="Delete" asp-route-id="@m.Id" class="inline"
+                                          data-confirm="Remove @m.Name and all its amounts?">
+                                        <button type="submit" class="btn btn-ghost text-rose-600">Remove</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+    </div>
+
+    <div class="space-y-6">
+        <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 class="text-base font-semibold text-slate-900">Add a schedule</h2>
+            <form method="post" asp-action="Create" novalidate class="mt-4 space-y-4">
+                @{
+                    Box(nameof(Model.Form.Name), Model.Form.Name, "Name", "e.g. SSL V Tranche 3");
+                    Box(nameof(Model.Form.EffectiveFrom), Model.Form.EffectiveFrom, "Effective from", type: "date");
+                    Box(nameof(Model.Form.Source), Model.Form.Source, "Source", "e.g. DBM National Budget Circular No. 1234");
+                }
+                <button type="submit" class="btn btn-primary w-full">Create and add amounts</button>
+            </form>
+        </section>
+
+        <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 class="text-base font-semibold text-slate-900">Step increment rule</h2>
+            <p class="mt-1 text-xs text-slate-500">
+                CSC-DBM Joint Circular No. 1, s. 2012 sets three years (36 months) of continuous
+                satisfactory service in the present position.
+            </p>
+            <form method="post" asp-action="Setting" novalidate class="mt-4 space-y-4">
+                <div>
+                    <label for="stepIntervalMonths" class="text-sm font-medium text-slate-700">Months between steps</label>
+                    <input id="stepIntervalMonths" name="stepIntervalMonths" type="number" min="1" max="120"
+                           value="@Model.IntervalMonths" class="input mt-1 w-full" />
+                </div>
+                <div>
+                    <label for="maxStep" class="text-sm font-medium text-slate-700">Highest step</label>
+                    <input id="maxStep" name="maxStep" type="number" min="1" max="8" value="@Model.MaxStep" class="input mt-1 w-full" />
+                </div>
+                <button type="submit" class="btn btn-secondary w-full">Save rule</button>
+            </form>
+            @if (Model.LastScanAt is DateTime scan)
+            {
+                <p class="mt-4 border-t border-slate-200 pt-3 text-xs text-slate-500">
+                    Last checked @Clock.ToLocal(scan).ToString("MMM d, h:mm tt") &middot;
+                    @Model.LastScanEligible due
+                </p>
+            }
+        </section>
+    </div>
+</div>

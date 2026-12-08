@@ -1,0 +1,118 @@
+﻿@* Who is due a step increment. Proposes only - HR confirms the service was satisfactory and grants. *@
+@model StepIncrementListViewModel
+@inject IAppClock Clock
+@{
+    ViewData["Title"] = "Step increments";
+    string Text(string? v) => string.IsNullOrWhiteSpace(v) ? "—" : v;
+    string Money(decimal? v) => v is null ? "—" : v.Value.ToString("N2");
+}
+
+<div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+        <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Step increments</h1>
+        <p class="mt-1 max-w-3xl text-sm text-slate-500">
+            Employees who have served @Model.IntervalMonths months in their present position since their
+            last step. Granting is yours: CSC-DBM Joint Circular No. 1, s. 2012 requires the service to
+            have been <em>satisfactory</em>, which only you can confirm.
+        </p>
+    </div>
+    <form method="post" asp-action="Scan" class="shrink-0">
+        <button type="submit" class="btn btn-secondary">@Icons.Render("clock", "h-4 w-4") Check now</button>
+    </form>
+</div>
+
+@if (!Model.HasMatrix)
+{
+    <div class="mb-5 flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900">
+        @Icons.Render("alert", "mt-0.5 h-4 w-4 shrink-0")
+        <p>
+            No salary schedule has amounts loaded, so the peso figures below are blank. Eligibility dates
+            are still correct. <a asp-controller="Salary" asp-action="Index" class="font-medium underline">Load a schedule</a>
+        </p>
+    </div>
+}
+
+<form method="get" class="mb-5 flex flex-wrap items-end gap-3">
+    <div>
+        <label for="asOf" class="text-sm font-medium text-slate-700">Due as of</label>
+        <input id="asOf" name="asOf" type="date" value="@Model.AsOf.ToString("yyyy-MM-dd")" class="input mt-1" />
+    </div>
+    <button type="submit" class="btn btn-secondary">Show</button>
+    @if (Model.LastScanAt is DateTime scan)
+    {
+        <p class="ml-auto text-xs text-slate-500">Last checked @Clock.ToLocal(scan).ToString("MMM d, h:mm tt")</p>
+    }
+</form>
+
+<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    @if (Model.Candidates.Count == 0)
+    {
+        <div class="px-5 py-12 text-center">
+            <p class="text-sm font-medium text-slate-900">Nobody is due</p>
+            <p class="mx-auto mt-1 max-w-md text-sm text-slate-500">
+                No employee has reached @Model.IntervalMonths months since their last step as of
+                @Model.AsOf.ToString("MMMM d, yyyy"). Employees with no step history recorded are not
+                counted &mdash; open their profile to set a starting step.
+            </p>
+        </div>
+    }
+    else
+    {
+        <div class="overflow-x-auto">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Employee</th>
+                        <th>Position</th>
+                        <th class="text-center">Step</th>
+                        <th>Due on</th>
+                        <th class="text-right">Now</th>
+                        <th class="text-right">After</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in Model.Candidates)
+                    {
+                        <tr>
+                            <td>
+                                <a asp-action="History" asp-route-userId="@c.UserId" class="font-medium text-slate-900 hover:text-brand-700">@c.FullName</a>
+                                <p class="mt-0.5 text-xs text-slate-500">Since @c.SinceDate.ToString("MMM d, yyyy")</p>
+                            </td>
+                            <td>
+                                @Text(c.PositionName)
+                                @if (c.SalaryGrade is int sg)
+                                {
+                                    <span class="text-xs text-slate-500">SG @sg</span>
+                                }
+                            </td>
+                            <td class="text-center">
+                                <span class="font-medium text-slate-900">@c.CurrentStep</span>
+                                <span class="text-slate-400">&rarr;</span>
+                                <span class="font-semibold text-brand-700">@c.NextStep</span>
+                            </td>
+                            <td>
+                                @c.DueOn.ToString("MMM d, yyyy")
+                                @if (c.MonthsOverdue > 0)
+                                {
+                                    <p class="mt-0.5 text-xs text-amber-700">@c.MonthsOverdue month@(c.MonthsOverdue == 1 ? "" : "s") ago</p>
+                                }
+                            </td>
+                            <td class="text-right tabular-nums">@Money(c.CurrentAmount)</td>
+                            <td class="text-right tabular-nums font-medium text-slate-900">@Money(c.NextAmount)</td>
+                            <td class="text-right">
+                                <form method="post" asp-action="Grant" class="inline"
+                                      data-confirm="Grant step @c.NextStep to @c.FullName, effective @c.DueOn.ToString("MMMM d, yyyy")? Only do this once the service has been confirmed satisfactory.">
+                                    <input type="hidden" name="userId" value="@c.UserId" />
+                                    <input type="hidden" name="step" value="@c.NextStep" />
+                                    <input type="hidden" name="effectiveFrom" value="@c.DueOn.ToString("yyyy-MM-dd")" />
+                                    <button type="submit" class="btn btn-primary">Grant</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

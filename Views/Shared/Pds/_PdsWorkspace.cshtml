@@ -1,0 +1,214 @@
+﻿@model PdsWorkspaceViewModel
+@{
+    var w = Model;
+    var tab = w.ActiveTab;
+    var ev = w.Evaluation;
+    var state = w.TabState(tab.Key);
+    var previous = PdsSchema.Previous(tab);
+    var next = PdsSchema.Next(tab);
+    var percent = ev.RequiredTotal == 0 ? 0 : (int)Math.Round(100.0 * ev.RequiredDone / ev.RequiredTotal);
+    var modelState = ViewContext.ViewData.ModelState;
+    var fieldErrorCount = modelState.Where(kv => kv.Key.Length > 0).Sum(kv => kv.Value?.Errors.Count ?? 0);
+    var formErrors = modelState.TryGetValue(string.Empty, out var formEntry) ? formEntry.Errors.Select(e => e.ErrorMessage).ToList() : [];
+    var hasErrors = fieldErrorCount > 0 || formErrors.Count > 0;
+    var missing = ev.Missing.ToList();
+
+    var postAction = tab.Key switch
+    {
+        "personal" => Url.Action("SavePersonal", "MyPds"),
+        "family" => Url.Action("SaveFamily", "MyPds"),
+        "questions" => Url.Action("SaveQuestions", "MyPds"),
+        "page4" => Url.Action("SavePage4", "MyPds"),
+        _ => Url.Action("SaveList", "MyPds", new { section = tab.Key }),
+    };
+
+    static string Dot(ChecklistState s) => s switch
+    {
+        ChecklistState.Done => "bg-emerald-500",
+        ChecklistState.Missing => "bg-rose-500",
+        _ => "bg-slate-300",
+    };
+
+    static string StateBadge(ChecklistState s) => s switch
+    {
+        ChecklistState.Done => $"{Badges.Base} bg-emerald-50 text-emerald-700 ring-emerald-600/20",
+        ChecklistState.Missing => $"{Badges.Base} bg-rose-50 text-rose-700 ring-rose-600/20",
+        _ => $"{Badges.Base} bg-slate-100 text-slate-600 ring-slate-500/20",
+    };
+
+    var eyebrow = char.IsDigit(tab.Number[0])
+        ? (tab.Number.Contains('–') ? "Items " : "Item ") + tab.Number
+        : "Section " + tab.Number;
+
+    string TabKeyFor(string section) => PdsSchema.Tabs.FirstOrDefault(t => t.Number == section)?.Key ?? "personal";
+}
+
+@* ---------------------------------------------------------------- progress *@
+<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div class="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-base font-semibold text-slate-900">Personal Data Sheet</h2>
+                <span class="@Badges.Base @(ev.IsComplete ? "bg-emerald-50 text-emerald-700 ring-emerald-600/20" : "bg-amber-50 text-amber-800 ring-amber-600/20")">
+                    @(ev.IsComplete ? PdsStatuses.Complete : PdsStatuses.Draft)
+                </span>
+                @if (w.ReadOnly)
+                {
+                    <span class="@Badges.Base bg-slate-100 text-slate-600 ring-slate-500/20">@Icons.Render("eye", "h-3.5 w-3.5") Read-only</span>
+                }
+            </div>
+            <p class="mt-1 text-sm text-slate-500">
+                CS Form 212 (Revised 2026) · @ev.RequiredDone of @ev.RequiredTotal required parts done.
+                @(w.ReadOnly ? "Only the employee can edit their PDS." : "Save each section; you can come back any time.")
+            </p>
+        </div>
+        <div class="flex w-full shrink-0 flex-col gap-3 sm:w-64">
+            @if (w.PreviewUrl is not null)
+            {
+                <a href="@w.PreviewUrl" class="btn btn-secondary w-full" title="See the filled CS Form No. 212 (Revised 2026) page by page, then download it">
+                    @Icons.Render("eye", "h-4 w-4") Preview &amp; download PDS
+                </a>
+            }
+            else if (w.ExportUrl is not null)
+            {
+                <a href="@w.ExportUrl" class="btn btn-secondary w-full" title="CS Form No. 212 (Revised 2026) filled in, as an Excel workbook">
+                    @Icons.Render("download", "h-4 w-4") Download PDS (Excel)
+                </a>
+            }
+            <div>
+                <div class="flex items-center justify-between text-xs font-medium text-slate-500">
+                    <span>Required parts</span>
+                    <span class="tabular-nums text-slate-700">@percent%</span>
+                </div>
+                <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@percent" aria-label="PDS completeness">
+                    <div class="h-full rounded-full @(ev.IsComplete ? "bg-emerald-500" : "bg-brand-600")" style="width: @percent%"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    @if (missing.Count > 0)
+    {
+        <div class="flex items-start gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3 text-sm text-slate-600">
+            @Icons.Render("alert", "mt-0.5 h-4 w-4 shrink-0 text-rose-500")
+            <p>
+                Still needed for a complete PDS:
+                @for (var i = 0; i < missing.Count; i++)
+                {
+                    <a href="@w.TabUrl(TabKeyFor(missing[i].Section))" class="font-medium text-brand-700 underline-offset-2 hover:underline">@missing[i].Label</a>
+                    @(i < missing.Count - 1 ? ", " : ".")
+                }
+            </p>
+        </div>
+    }
+</section>
+
+<div class="mt-6 grid gap-6 lg:grid-cols-12 lg:items-start">
+    @* ------------------------------------------------------------ section nav *@
+    <nav class="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:sticky lg:top-24 lg:col-span-4 xl:col-span-3" aria-label="PDS sections">
+        <p class="hidden border-b border-slate-200 px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 lg:block">Sections</p>
+        <ol class="flex divide-x divide-slate-200 overflow-x-auto lg:block lg:divide-x-0 lg:divide-y">
+            @foreach (var t in PdsSchema.Tabs)
+            {
+                var active = t.Key == tab.Key;
+                var s = w.TabState(t.Key);
+                <li class="shrink-0">
+                    <a href="@w.TabUrl(t.Key)" aria-current="@(active ? "page" : null)" title="@s.Summary"
+                       class="relative flex items-center gap-3 px-4 py-2.5 text-sm @(active ? "bg-brand-50 font-semibold text-brand-900 shadow-[inset_3px_0_0_var(--color-brand-700)]" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900")">
+                        <span class="w-11 shrink-0 rounded-md border px-1 py-0.5 text-center font-mono text-[10px] font-semibold @(active ? "border-brand-200 bg-white text-brand-700" : "border-slate-200 bg-white text-slate-500")">@t.Number</span>
+                        <span class="min-w-0 flex-1 whitespace-nowrap lg:whitespace-normal">@t.Title</span>
+                        <span class="h-2.5 w-2.5 shrink-0 rounded-full @Dot(s.State)" aria-hidden="true"></span>
+                        <span class="sr-only">(@s.State)</span>
+                    </a>
+                </li>
+            }
+        </ol>
+        <div class="hidden flex-wrap gap-x-4 gap-y-1 border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-[11px] text-slate-500 lg:flex">
+            <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-emerald-500"></span>Done</span>
+            <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-rose-500"></span>Required</span>
+            <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-slate-300"></span>Optional</span>
+        </div>
+    </nav>
+
+    @* ------------------------------------------------------------ active section *@
+    <section class="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-8 xl:col-span-9" aria-labelledby="pds-section-title">
+        <header class="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
+            <div class="min-w-0">
+                <p class="text-xs font-semibold uppercase tracking-wider text-brand-700">@eyebrow</p>
+                <h2 id="pds-section-title" class="mt-0.5 text-lg font-semibold text-slate-900">@tab.Title</h2>
+                <p class="mt-1 text-sm text-slate-500">@tab.Hint</p>
+            </div>
+            <span class="@StateBadge(state.State) shrink-0 self-start">@state.Summary</span>
+        </header>
+
+        @if (w.ReadOnly)
+        {
+            <div class="space-y-5 p-5">
+                <partial name="~/Views/Shared/Pds/_PdsSection.cshtml" model="w" />
+            </div>
+            <div class="flex items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3">
+                @if (previous is not null)
+                {
+                    <a href="@w.TabUrl(previous.Key)" class="btn btn-ghost">@Icons.Render("chevron-left", "h-4 w-4") @previous.Title</a>
+                }
+                else
+                {
+                    <span></span>
+                }
+                @if (next is not null)
+                {
+                    <a href="@w.TabUrl(next.Key)" class="btn btn-secondary">@next.Title @Icons.Render("chevron-right", "h-4 w-4")</a>
+                }
+            </div>
+        }
+        else
+        {
+            <form method="post" action="@postAction" enctype="multipart/form-data" asp-antiforgery="true" novalidate
+                  data-dirty-guard="@(w.HasPostedValues ? "dirty" : "clean")">
+                @if (hasErrors)
+                {
+                    <div class="border-b border-rose-200 bg-rose-50 px-5 py-3 text-sm text-rose-800" role="alert" data-pds-errors>
+                        <p class="flex items-center gap-2 font-semibold">
+                            @Icons.Render("alert", "h-4 w-4 shrink-0")
+                            @(fieldErrorCount > 0 ? $"Not saved. Fix the {fieldErrorCount} highlighted item{(fieldErrorCount == 1 ? "" : "s")} below." : "Not saved.")
+                        </p>
+                        @if (formErrors.Count > 0)
+                        {
+                            <ul class="mt-1 list-disc space-y-0.5 pl-9">
+                                @foreach (var message in formErrors)
+                                {
+                                    <li>@message</li>
+                                }
+                            </ul>
+                        }
+                    </div>
+                }
+
+                <div class="space-y-5 p-5">
+                    <partial name="~/Views/Shared/Pds/_PdsSection.cshtml" model="w" />
+                </div>
+
+                <div class="flex flex-col-reverse gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    @if (previous is not null)
+                    {
+                        <a href="@w.TabUrl(previous.Key)" class="btn btn-ghost justify-start">@Icons.Render("chevron-left", "h-4 w-4") @previous.Title</a>
+                    }
+                    else
+                    {
+                        <span class="hidden sm:block"></span>
+                    }
+                    <div class="flex flex-col gap-2 sm:flex-row">
+                        <button type="submit" name="go" value="stay" class="btn @(next is null ? "btn-primary" : "btn-secondary")">
+                            @Icons.Render("check-circle", "h-4 w-4") Save
+                        </button>
+                        @if (next is not null)
+                        {
+                            <button type="submit" name="go" value="next" class="btn btn-primary">
+                                Save &amp; continue @Icons.Render("arrow-right", "h-4 w-4")
+                            </button>
+                        }
+                    </div>
+                </div>
+            </form>
+        }
+    </section>
+</div>

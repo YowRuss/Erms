@@ -1,0 +1,122 @@
+﻿@model PdsFieldModel
+@{
+    var f = Model.Field;
+    var id = Model.Id;
+    var error = ViewContext.ViewData.ModelState.TryGetValue(Model.Name, out var entry) ? entry.Errors.FirstOrDefault()?.ErrorMessage : null;
+    var css = "ff-input" + (error is null ? "" : " input-validation-error");
+    var label = f.Label + (f.Required ? " *" : "");
+    var describedBy = error is not null ? $"{id}-error" : f.Hint is not null ? $"{id}-hint" : null;
+}
+
+@if (Model.ReadOnly)
+{
+    if (f.ShowIf is not null && string.IsNullOrWhiteSpace(Model.Value))
+    {
+        return; // conditional field that does not apply (e.g. dual-citizenship country for a Filipino citizen)
+    }
+
+    var display = PdsBinder.Display(Model.Value, f, Model.CountryNames);
+    <div class="@f.Span">
+        <div class="h-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">@f.Label</p>
+            <p class="mt-0.5 break-words text-sm font-medium @(display == ExportFormat.NotApplicable ? "text-slate-400" : "text-slate-900")">@display</p>
+        </div>
+    </div>
+    return;
+}
+
+<div class="@f.Span" @HtmlAttr.Optional("data-show-if", f.ShowIf)>
+    @switch (f.Type)
+    {
+        case PdsFieldType.Select:
+        case PdsFieldType.YesNo:
+            var options = f.Type == PdsFieldType.YesNo ? PdsSchema.YesNoOptions : f.Options ?? [];
+            <div class="ff">
+                <select id="@id" name="@Model.Name" class="@css" aria-describedby="@describedBy" aria-invalid="@(error is null ? null : "true")">
+                    <option value="">Select…</option>
+                    @foreach (var o in options)
+                    {
+                        <option value="@o.Value" selected="@(o.Value == Model.Value)">@o.Label</option>
+                    }
+                    @if (Model.Value is not null && options.All(o => o.Value != Model.Value))
+                    {
+                        @* A value saved before the option list changed is kept rather than silently dropped. *@
+                        <option value="@Model.Value" selected>@Model.Value</option>
+                    }
+                </select>
+                <label for="@id" class="ff-label">@label</label>
+            </div>
+            break;
+
+        case PdsFieldType.Country:
+            <div class="ff">
+                <select id="@id" name="@Model.Name" class="@css" aria-describedby="@describedBy">
+                    <option value="">Select country…</option>
+                    @foreach (var c in Model.Countries)
+                    {
+                        var value = c.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        <option value="@value" selected="@(value == Model.Value)">@c.Name</option>
+                    }
+                </select>
+                <label for="@id" class="ff-label">@label</label>
+            </div>
+            break;
+
+        case PdsFieldType.Psgc:
+            @* Options are filled from /api/psgc by site.js; the saved name is pre-rendered so it still posts without JS. *@
+            <div class="ff">
+                <select id="@id" name="@Model.Name" class="@css" data-psgc-level="@f.PsgcLevel" data-value="@Model.Value" aria-describedby="@describedBy">
+                    @if (Model.Value is null)
+                    {
+                        <option value="">Loading…</option>
+                    }
+                    else
+                    {
+                        <option value="@Model.Value" selected>@Model.Value</option>
+                    }
+                </select>
+                <label for="@id" class="ff-label">@label</label>
+            </div>
+            break;
+
+        case PdsFieldType.School:
+            <div class="ff" data-school-search>
+                <input id="@id" name="@Model.Name" value="@Model.Value" class="@css" placeholder=" " maxlength="@f.MaxLength"
+                       autocomplete="off" data-school-input aria-describedby="@describedBy" />
+                <label for="@id" class="ff-label">@label</label>
+                <input type="hidden" name="@Model.ExtraName" value="@Model.ExtraValue" data-school-id />
+            </div>
+            break;
+
+        case PdsFieldType.Date:
+            <div class="ff">
+                <input id="@id" name="@Model.Name" type="date" value="@Model.Value" class="@css" min="1900-01-01" aria-describedby="@describedBy" />
+                <label for="@id" class="ff-label">@label</label>
+            </div>
+            break;
+
+        case PdsFieldType.Decimal:
+        case PdsFieldType.Money:
+            <div class="ff">
+                <input id="@id" name="@Model.Name" value="@Model.Value" class="@css" placeholder=" " inputmode="decimal" maxlength="20" aria-describedby="@describedBy" />
+                <label for="@id" class="ff-label">@label</label>
+            </div>
+            break;
+
+        default:
+            <div class="ff">
+                <input id="@id" name="@Model.Name" value="@Model.Value" class="@css @(f.Upper ? "uppercase" : "")" placeholder=" " maxlength="@f.MaxLength" aria-describedby="@describedBy" />
+                <label for="@id" class="ff-label">@label</label>
+            </div>
+            break;
+    }
+
+    @if (error is not null)
+    {
+        <span id="@id-error" class="field-validation-error">@error</span>
+    }
+    else if (f.Hint is not null)
+    {
+        <p id="@id-hint" class="mt-1 text-xs text-slate-500">@f.Hint</p>
+    }
+</div>

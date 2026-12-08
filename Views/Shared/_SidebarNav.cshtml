@@ -1,0 +1,186 @@
+@functions {
+    /// <summary>One link inside a collapsible section.</summary>
+    /// <param name="ExactMatch">Highlight only on this exact action; otherwise the whole controller counts.</param>
+    private sealed record NavLink(string Text, string Icon, string Controller, string Action, bool ExactMatch = false);
+
+    /// <summary>A collapsible section: a parent row with an icon and a chevron, plus its indented children.</summary>
+    private sealed record NavGroup(string Key, string Title, string Icon, NavLink[] Links);
+}
+
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    var action = ViewContext.RouteData.Values["action"]?.ToString();
+    var isHrOrAdmin = User.IsHrOrAdmin();
+    var isAdmin = User.IsInRole(RoleNames.Admin);
+
+    bool Is(string c, string? a = null) =>
+        string.Equals(controller, c, StringComparison.OrdinalIgnoreCase)
+        && (a is null || string.Equals(action, a, StringComparison.OrdinalIgnoreCase));
+
+    bool IsCurrent(NavLink l) => Is(l.Controller, l.ExactMatch ? l.Action : null);
+
+    // Top-level link, no children: same row height as a section header so the rail stays even.
+    string ItemClass(bool active) => active
+        ? "group relative flex items-center gap-3 rounded-lg bg-white/10 px-3 py-2 text-sm font-medium text-white before:absolute before:inset-y-1.5 before:-left-3 before:w-1 before:rounded-r-full before:bg-gold-400"
+        : "group flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-brand-200 transition-colors duration-150 hover:bg-white/5 hover:text-white";
+
+    // Child row. The gold bar sits on the guide rail, 0.75rem to the left of the row box.
+    string ChildClass(bool active) => active
+        ? "relative flex items-center gap-2.5 rounded-lg bg-white/10 px-3 py-1.5 text-sm font-medium text-white before:absolute before:inset-y-1 before:-left-3 before:w-0.5 before:rounded-full before:bg-gold-400"
+        : "relative flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm text-brand-200 transition-colors duration-150 hover:bg-white/5 hover:text-white";
+
+    var groups = new List<NavGroup>();
+
+    if (!isHrOrAdmin)
+    {
+        groups.Add(new NavGroup("my-records", "My records", "id-card", new[]
+        {
+            new NavLink("My PDS", "clipboard", "MyPds", "Index"),
+            new NavLink("My SALN", "scale", "MySaln", "Index"),
+            new NavLink("My Service Record", "history", "MyServiceRecord", "Index"),
+        }));
+    }
+
+    if (isHrOrAdmin)
+    {
+        groups.Add(new NavGroup("people", "People", "users", new[]
+        {
+            new NavLink("Staff Profiling", "id-card", "Employees", "Index"),
+            new NavLink("User Accounts", "user", "Users", "Index"),
+            new NavLink("Step Increments", "trending-up", "StepIncrement", "Index"),
+        }));
+
+        groups.Add(new NavGroup("leave", "Leave", "calendar-check", new[]
+        {
+            new NavLink("Pending Approvals", "check-circle", "Leave", "Pending", ExactMatch: true),
+            new NavLink("Records", "database", "Leave", "Index", ExactMatch: true),
+            new NavLink("Leave form", "pencil", "LeaveTemplate", "Index", ExactMatch: true),
+        }));
+
+        groups.Add(new NavGroup("cto", "CTO", "clock", new[]
+        {
+            new NavLink("Pending Approvals", "check-circle", "Cto", "Pending", ExactMatch: true),
+            new NavLink("Records", "database", "Cto", "Index", ExactMatch: true),
+            new NavLink("CTO form", "pencil", "CtoTemplate", "Index", ExactMatch: true),
+        }));
+
+        var masterData = new List<NavLink>
+        {
+            new("Positions", "briefcase", "Positions", "Index"),
+            new("Learning Areas", "book", "LearningAreas", "Index"),
+            new("Holidays", "calendar", "Holidays", "Index"),
+            new("Places & Schools", "map", "ReferenceData", "Index"),
+            new("Service Record form", "history", "ServiceRecordTemplate", "Index"),
+        };
+
+        // Admin only: these amounts decide what prints in the Salary box of every leave form.
+        if (isAdmin)
+        {
+            masterData.Add(new NavLink("Salary schedules", "banknote", "Salary", "Index"));
+        }
+
+        groups.Add(new NavGroup("master-data", "Master data", "database", [.. masterData]));
+    }
+
+    if (!isHrOrAdmin)
+    {
+        groups.Add(new NavGroup("leave", "Leave", "calendar-check", new[]
+        {
+            new NavLink("Apply for Leave", "plus", "MyLeave", "Apply", ExactMatch: true),
+            new NavLink("My Requests", "clipboard", "MyLeave", "Index", ExactMatch: true),
+ 
+        }));
+
+        groups.Add(new NavGroup("cto", "CTO", "clock", new[]
+        {
+            new NavLink("Apply for CTO", "plus", "MyCto", "Apply", ExactMatch: true),
+            new NavLink("My Requests", "clipboard", "MyCto", "Index", ExactMatch: true),
+            new NavLink("My Credits", "scale", "MyCto", "Credits", ExactMatch: true),
+        }));
+    }
+
+    var account = new List<NavLink>();
+
+    // Employees already have My Profile under My records; this is for HR and Admin, who do not.
+    if (isHrOrAdmin)
+    {
+        account.Add(new NavLink("My Profile", "id-card", "MyProfile", "Index", ExactMatch: true));
+    }
+
+    account.Add(new NavLink("Change password", "lock", "Account", "ChangePassword", ExactMatch: true));
+    groups.Add(new NavGroup("account", "Account", "shield", [.. account]));
+}
+
+@* Without scripting every section stays open, so nothing is unreachable. *@
+<noscript>
+    <style>
+        [data-nav-panel] {
+            grid-template-rows: 1fr !important;
+        }
+
+        [data-nav-chevron] {
+            display: none;
+        }
+    </style>
+</noscript>
+
+<div class="space-y-1">
+    @if (isHrOrAdmin)
+    {
+        <a asp-controller="Dashboard" asp-action="Hr" class="@ItemClass(Is("Dashboard"))">
+            @Icons.Render("home", "h-5 w-5 shrink-0 opacity-80") HR Dashboard
+        </a>
+    }
+    else
+    {
+        <a asp-controller="Dashboard" asp-action="Employee" class="@ItemClass(Is("Dashboard"))">
+            @Icons.Render("home", "h-5 w-5 shrink-0 opacity-80") My Dashboard
+        </a>
+    }
+</div>
+
+@foreach (var g in groups)
+{
+    // The section holding the current page is rendered open, so there is no flash of a closed menu on load.
+    var current = g.Links.Any(IsCurrent);
+    var panelId = $"nav-panel-{g.Key}";
+
+    @* Spelled out rather than omitted when false: on a plain element Razor writes an empty attribute for a
+       null value instead of dropping it, which would make every section look like the current one. *@
+    <div class="space-y-1" data-nav-group data-nav-key="@g.Key" data-nav-current="@(current ? "true" : "false")">
+        <button type="button" data-nav-toggle id="nav-toggle-@g.Key"
+                aria-expanded="@(current ? "true" : "false")" aria-controls="@panelId"
+                class="group flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium text-brand-200 transition-colors duration-150 hover:bg-white/5 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/70">
+            <span class="flex min-w-0 items-center gap-3">
+                @Icons.Render(g.Icon, "h-5 w-5 shrink-0 opacity-80")
+                <span class="truncate">@g.Title</span>
+            </span>
+            <span class="flex shrink-0 items-center gap-2">
+                @* Shown by the script when a section holding the current page is collapsed. *@
+                <span data-nav-dot class="hidden h-1.5 w-1.5 rounded-full bg-gold-400" aria-hidden="true"></span>
+                <span data-nav-chevron aria-hidden="true"
+                      class="inline-flex text-brand-400 transition-transform duration-200 ease-out group-hover:text-brand-200 motion-reduce:transition-none @(current ? "rotate-180" : "")">
+                    @Icons.Render("chevron-down", "h-4 w-4 shrink-0")
+                </span>
+            </span>
+        </button>
+
+        @* 0fr -> 1fr animates to the panel's own height, so nothing has to guess a max-height. *@
+        <div id="@panelId" data-nav-panel role="region" aria-labelledby="nav-toggle-@g.Key"
+             class="grid @(current ? "grid-rows-[1fr]" : "grid-rows-[0fr]") transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none">
+            <div class="overflow-hidden">
+                <ul class="ml-[1.375rem] mt-1 space-y-0.5 border-l border-white/10 pl-3">
+                    @foreach (var l in g.Links)
+                    {
+                        <li>
+                            <a asp-controller="@l.Controller" asp-action="@l.Action"
+                               class="@ChildClass(IsCurrent(l))" aria-current="@(IsCurrent(l) ? "page" : null)">
+                                @Icons.Render(l.Icon, "h-4 w-4 shrink-0 opacity-70") <span class="truncate">@l.Text</span>
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </div>
+        </div>
+    </div>
+}

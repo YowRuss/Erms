@@ -1,0 +1,39 @@
+@model PagerModel
+@if (Model.TotalCount > 0)
+{
+    var linkBase = "inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2 text-sm";
+    <nav class="flex flex-col items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 sm:flex-row sm:px-6" aria-label="Pagination">
+        <p class="text-sm text-slate-500">
+            Showing <span class="font-medium text-slate-700">@Model.FirstItem.ToString("N0")</span>–<span class="font-medium text-slate-700">@Model.LastItem.ToString("N0")</span>
+            of <span class="font-medium text-slate-700">@Model.TotalCount.ToString("N0")</span>
+        </p>
+        @if (Model.TotalPages > 1)
+        {
+            <div class="flex items-center gap-1">
+                @if (Model.Page > 1)
+                {
+                    <a href="@Model.PageUrl(Model.Page - 1)" class="@linkBase text-slate-600 hover:bg-slate-100" aria-label="Previous page">@Icons.Render("chevron-left", "h-4 w-4")</a>
+                }
+                @foreach (var p in Model.Window())
+                {
+                    if (p is null)
+                    {
+                        <span class="@linkBase text-slate-400">…</span>
+                    }
+                    else if (p == Model.Page)
+                    {
+                        <span class="@linkBase bg-brand-700 font-semibold text-white" aria-current="page">@p</span>
+                    }
+                    else
+                    {
+                        <a href="@Model.PageUrl(p.Value)" class="@linkBase text-slate-600 hover:bg-slate-100">@p</a>
+                    }
+                }
+                @if (Model.Page < Model.TotalPages)
+                {
+                    <a href="@Model.PageUrl(Model.Page + 1)" class="@linkBase text-slate-600 hover:bg-slate-100" aria-label="Next page">@Icons.Render("chevron-right", "h-4 w-4")</a>
+                }
+            </div>
+        }
+    </nav>
+}

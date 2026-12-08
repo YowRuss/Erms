@@ -1,0 +1,269 @@
+@* The Service Record table as bordered rows, in the order the printed form reads. Inputs for HR; text for the
+   employee. Input names match ServiceRecordForm (Rows[0].Designation, ...), so posted values and errors line up. *@
+@model ServiceRecordEditViewModel
+@{
+    var f = Model.Form;
+    var ro = Model.ReadOnly;
+    var ms = ViewContext.ViewData.ModelState;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+
+    string? Err(string key) => ms.TryGetValue(key, out var entry) && entry.Errors.Count > 0 ? entry.Errors[0].ErrorMessage : null;
+    static string IdOf(string name) => name.Replace('[', '_').Replace(']', '_').Replace('.', '_');
+
+    static decimal Num(string? value)
+    {
+        var text = (value ?? "").Replace(",", "").Replace("₱", "").Trim();
+        return decimal.TryParse(text, System.Globalization.NumberStyles.AllowDecimalPoint,
+            System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0m;
+    }
+
+    static string Peso(decimal value) => value.ToString("#,##0.00", System.Globalization.CultureInfo.InvariantCulture);
+
+    static string LongDate(string? value) =>
+        DateOnly.TryParseExact(value ?? "", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out var d)
+            ? d.ToString("MM/dd/yy", System.Globalization.CultureInfo.InvariantCulture)
+            : value ?? "";
+
+    const string Cap = "block px-2 pt-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500";
+    const string RemoveButton = "grid h-8 w-8 place-items-center rounded-md text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300";
+
+    // Wide: one line like the printed form. Narrow: two columns with captions.
+    const string Track = "6.9rem_6.9rem_minmax(0,1.5fr)_5.4rem_7.25rem_minmax(0,1.6fr)_5.1rem_5.4rem_minmax(0,0.85fr)_minmax(0,0.85fr)";
+    const string Cols = "grid-cols-2 @5xl:grid-cols-[" + Track + "_2.75rem]";
+    const string ColsRo = "grid-cols-2 @5xl:grid-cols-[" + Track + "]";
+    const string Wide = "col-span-2 @5xl:col-span-1";
+    const string Hide = "@5xl:hidden";
+
+    void Box(string name, string? value, string label, string type = "text", int? maxLength = null,
+        string? extraClass = null, string? placeholder = null, string? list = null, bool sum = false)
+    {
+        var error = Err(name);
+        var id = IdOf(name);
+        if (ro)
+        {
+            var shown = type == "date" ? LongDate(value) : value;
+            <div class="pds-text @extraClass @(string.IsNullOrWhiteSpace(shown) ? "text-slate-400" : "")">@(string.IsNullOrWhiteSpace(shown) ? "—" : shown)</div>
+        }
+        else
+        {
+            <input id="@id" name="@name" value="@value" type="@(type == "money" ? "text" : type)" aria-label="@label"
+                   class="pds-input @extraClass @(type == "money" ? "text-right tabular-nums" : "") @(error is null ? "" : "input-validation-error")"
+                   maxlength="@maxLength" placeholder="@placeholder" list="@list"
+                   inputmode="@(type == "money" ? "decimal" : null)"
+            @HtmlAttr.Optional("data-money", type == "money" ? "" : null)
+            @HtmlAttr.Optional("data-rate", sum ? "" : null)
+                   aria-invalid="@(error is null ? null : "true")" aria-describedby="@(error is null ? null : id + "-error")" />
+            if (error is not null)
+            {
+                <span id="@(id)-error" class="pds-error">@error</span>
+            }
+        }
+    }
+
+    void Cell(string span, string caption, string name, string? value, string type = "text", int? maxLength = null,
+        string? extraClass = null, string? placeholder = null, string? list = null, bool sum = false)
+    {
+        <div class="pds-value justify-start @span">
+            <span class="@Cap @Hide">@caption</span>
+            @{
+                Box(name, value, caption, type, maxLength, extraClass, placeholder, list, sum);
+            }
+        </div>
+    }
+
+    // The Designation column: a plantilla position, or "Other" revealing a free-text box for service
+    // in another agency or an item that no longer exists. The select carries the FK; the box the title.
+    async Task DesignationCell(string i, ServiceRecordRowForm r)
+    {
+        var selectName = $"Rows[{i}].PositionId";
+        var textName = $"Rows[{i}].Designation";
+        var error = Err(selectName) ?? Err(textName);
+        var chosen = NameText.Clean(r.PositionId);
+        var other = chosen is null;
+
+        <div class="pds-value justify-start @Wide" data-designation>
+            <span class="@Cap @Hide">Designation</span>
+            @if (ro)
+            {
+                <div class="pds-text @(string.IsNullOrWhiteSpace(r.Designation) ? "text-slate-400" : "")">@(string.IsNullOrWhiteSpace(r.Designation) ? "—" : r.Designation)</div>
+            }
+            else
+            {
+                <select id="@IdOf(selectName)" name="@selectName" aria-label="Designation" data-designation-select
+                        class="pds-input @(error is null ? "" : "input-validation-error")"
+                        aria-invalid="@(error is null ? null : "true")" aria-describedby="@(error is null ? null : IdOf(selectName) + "-error")">
+                    @foreach (var option in Model.Positions)
+                    {
+                        <option value="@option.Id" selected="@(chosen == option.Id.ToString(inv))">@option.Label</option>
+                    }
+                    <option value="" selected="@other">Other — type it…</option>
+                </select>
+                <input id="@IdOf(textName)" name="@textName" value="@r.Designation" aria-label="Designation (other)"
+                       class="pds-input mt-1 @(other ? "" : "hidden") @(error is null ? "" : "input-validation-error")"
+                       maxlength="150" placeholder="e.g. CLERK II, DepEd Region II" list="sr-designations"
+                       data-designation-other />
+                <span class="mt-1 hidden text-[11px] font-semibold tracking-wide text-slate-500" data-designation-ditto>@ServiceRecordExporter.DittoLabel</span>
+                if (error is not null)
+                {
+                    <span id="@(IdOf(selectName))-error" class="pds-error">@error</span>
+                }
+            }
+        </div>
+    }
+
+    async Task Row(string i, ServiceRecordRowForm r)
+    {
+        <div class="pds-grid @Cols border-t border-slate-300" data-list-row>
+            <input type="hidden" name="Rows[@i].Id" value="@r.Id" />
+            @{
+                Cell("", "From", $"Rows[{i}].DateFrom", r.DateFrom, "date");
+                Cell("", "To (blank = present)", $"Rows[{i}].DateTo", r.DateTo, "date");
+                await DesignationCell(i, r);
+                Cell("", "Status", $"Rows[{i}].Status", r.Status, maxLength: 50, list: "sr-statuses");
+                Cell("", "Salary", $"Rows[{i}].Salary", r.Salary, "money", sum: true);
+                Cell(Wide, "Station / place", $"Rows[{i}].StationPlace", r.StationPlace, maxLength: 255, list: "sr-stations");
+                Cell("", "Branch", $"Rows[{i}].Branch", r.Branch, maxLength: 50, list: "sr-branches");
+                Cell("", "LWOP", $"Rows[{i}].LeaveWithoutPay", r.LeaveWithoutPay, maxLength: 50, placeholder: "None", list: "sr-lwop");
+                Cell(Wide, "Separation cause", $"Rows[{i}].SeparationCause", r.SeparationCause, maxLength: 255, placeholder: "None");
+                Cell(Wide, "Remarks (not printed)", $"Rows[{i}].Remarks", r.Remarks, maxLength: 255, placeholder: "e.g. NBC 590");
+            }
+            <input type="hidden" name="Rows[@i].SeparationDate" value="@r.SeparationDate" />
+            <div class="pds-value items-end justify-center px-1 @Wide @@5xl:items-center">
+                <button type="button" data-list-remove title="Remove this line" aria-label="Remove this service line" class="@RemoveButton">
+                    @Icons.Render("trash", "h-4 w-4")
+                </button>
+            </div>
+        </div>
+    }
+
+    void Header()
+    {
+        <div class="pds-grid hidden @(ro ? ColsRo : Cols) @@5xl:grid" aria-hidden="true">
+            @foreach (var label in new[] { "From", "To", "Designation", "Status", "Salary", "Station / place", "Branch", "LWOP", "Separation", "Remarks" })
+            {
+                <div class="pds-label justify-center text-center">@label</div>
+            }
+            @if (!ro)
+            {
+                <div class="pds-label"></div>
+            }
+        </div>
+    }
+}
+
+<div class="@@container space-y-5" data-service-record>
+    <div class="pds-sheet">
+        <div class="pds-sheet-title">
+            <h3>Record of appointment</h3>
+            <p>One line per appointment, promotion, step increment or salary adjustment, oldest first</p>
+        </div>
+
+        @if (ro)
+        {
+            @* ---------------------------------------------------------- read-only *@
+            Header();
+            if (f.Rows.Count == 0)
+            {
+                <div class="border-t border-slate-300 bg-white px-3 py-6 text-center text-sm text-slate-400">No service lines recorded yet.</div>
+            }
+
+            foreach (var r in f.Rows)
+            {
+                <div class="pds-grid @ColsRo border-t border-slate-300">
+                    @foreach (var c in new (string Span, string Caption, string? Value, bool Right)[]
+                    {
+                        ("", "From", LongDate(r.DateFrom), false),
+                        ("", "To", string.IsNullOrWhiteSpace(r.DateTo) ? "Present" : LongDate(r.DateTo), false),
+                        (Wide, "Designation", r.Designation, false),
+                        ("", "Status", r.Status, false),
+                        ("", "Salary", r.Salary, true),
+                        (Wide, "Station / place", r.StationPlace, false),
+                        ("", "Branch", r.Branch, false),
+                        ("", "LWOP", r.LeaveWithoutPay, false),
+                        (Wide, "Separation", r.SeparationCause, false),
+                        (Wide, "Remarks", r.Remarks, false),
+                    })
+                    {
+                        <div class="pds-value justify-start @c.Span">
+                            <span class="@Cap @Hide">@c.Caption</span>
+                            <div class="pds-text @(c.Right ? "text-right tabular-nums" : "") @(string.IsNullOrWhiteSpace(c.Value) ? "text-slate-400" : "")">@(string.IsNullOrWhiteSpace(c.Value) ? "—" : c.Value)</div>
+                        </div>
+                    }
+                </div>
+            }
+        }
+        else
+        {
+            @* ---------------------------------------------------------- editable *@
+            <div data-list-editor data-prefix="Rows" data-max-rows="@ServiceRecordService.MaxRows">
+                @{
+                    Header();
+                }
+                <div data-list-rows>
+                    @for (var i = 0; i < f.Rows.Count; i++)
+                    {
+                        await Row(i.ToString(inv), f.Rows[i]);
+                    }
+                </div>
+                <p data-list-empty class="border-t border-slate-300 px-3 py-6 text-center text-sm text-slate-400">
+                    No service lines yet. Add the first appointment below.
+                </p>
+                <template data-list-template>
+                    @{
+                        await Row("__index__", new ServiceRecordRowForm());
+                    }
+                </template>
+                <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-300 bg-slate-50 px-3 py-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" data-list-add class="btn btn-ghost text-brand-700">@Icons.Render("plus", "h-4 w-4") Add service line</button>
+                        <button type="button" data-sr-continue class="btn btn-ghost text-slate-600" title="Add a line that carries on from the last one">
+                            @Icons.Render("history", "h-4 w-4") Continue last line
+                        </button>
+                    </div>
+                    <p data-list-limit class="hidden text-xs text-slate-500">Up to @ServiceRecordService.MaxRows lines.</p>
+                    <p class="text-xs text-slate-400">The salary prints in the form's Salary column exactly as entered.</p>
+                </div>
+            </div>
+        }
+
+        <div class="pds-grid grid-cols-[minmax(0,1fr)_minmax(8.5rem,30%)] border-t-2 border-slate-400 @@xl:grid-cols-[minmax(0,1fr)_13.5rem]">
+            <div class="pds-label justify-end text-right text-slate-900">Salary on the latest line</div>
+            <div class="pds-value">
+                <div class="pds-text text-right font-semibold tabular-nums text-slate-900" data-latest-salary>@Peso(Num(f.Rows.LastOrDefault()?.Salary))</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (!ro)
+{
+    @* Values HR types over and over, offered as suggestions rather than forced choices. *@
+    <datalist id="sr-statuses">
+        @foreach (var v in new[] { "Perm", "Temp", "Prov", "Casual", "Contractual", "Substitute" })
+        {
+            <option value="@v"></option>
+        }
+    </datalist>
+    <datalist id="sr-branches">
+        @foreach (var v in new[] { "Nat'l.", "Local", "Private" })
+        {
+            <option value="@v"></option>
+        }
+    </datalist>
+    <datalist id="sr-lwop">
+        <option value="None"></option>
+    </datalist>
+    <datalist id="sr-designations">
+        @foreach (var v in Model.Form.Rows.Select(r => r.Designation).Where(v => !string.IsNullOrWhiteSpace(v)).Distinct())
+        {
+            <option value="@v"></option>
+        }
+    </datalist>
+    <datalist id="sr-stations">
+        @foreach (var v in Model.Form.Rows.Select(r => r.StationPlace).Where(v => !string.IsNullOrWhiteSpace(v)).Distinct())
+        {
+            <option value="@v"></option>
+        }
+    </datalist>
+}

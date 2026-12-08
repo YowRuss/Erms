@@ -1,0 +1,280 @@
+﻿@* Section I laid out like CS Form 212 (Revised 2026) page 1: items 1–15 on the left, 16–21 on the right.
+   Wide containers get the 4-column sheet; narrow ones stack label/answer pairs in form order. *@
+@model PdsWorkspaceViewModel
+@{
+    var w = Model;
+    var ro = w.ReadOnly;
+    var modelState = ViewContext.ViewData.ModelState;
+    var same = w.SameAsResidential;
+
+    PdsField F(string name) => PdsSchema.PersonalFields.First(f => f.Name == name);
+    string? V(string name) => w.Value("Personal", w.Data.Personal, F(name));
+    string? Err(string name) => modelState.TryGetValue($"Personal[{name}]", out var e) ? e.Errors.FirstOrDefault()?.ErrorMessage : null;
+    bool Req(string name) => !ro && F(name).Required;
+    Microsoft.AspNetCore.Html.IHtmlContent Mark(string name) =>
+        new Microsoft.AspNetCore.Html.HtmlString(Req(name) ? "<span class=\"pds-req\">*</span>" : "");
+    PdsFieldModel M(string name, string? caption = null) =>
+        new(F(name), $"Personal[{name}]", V(name), ro, w.Countries) { CountryNames = w.CountryNames, Caption = caption };
+    string Upper(string? value) => string.IsNullOrWhiteSpace(value) ? ExportFormat.NotApplicable : value.ToUpperInvariant();
+
+    // Placement on the wide 4-column sheet (container width ≥ 42rem).
+    string At(int col, int row, int rowSpan = 1, int colSpan = 1) =>
+        $"@2xl:col-start-{col} @2xl:row-start-{row}" + (rowSpan > 1 ? $" @2xl:row-span-{rowSpan}" : "") + (colSpan > 1 ? $" @2xl:col-span-{colSpan}" : "");
+    const string Sheet = "pds-grid grid-cols-[minmax(7.5rem,36%)_minmax(0,1fr)] @2xl:grid-cols-[minmax(8.5rem,16%)_minmax(0,1fr)_minmax(8rem,15%)_minmax(0,1.45fr)]";
+
+    // Items 3–15 (left half), one row each from row 4.
+    (string No, string Label, string? Sub, string Field)[] left =
+    [
+        ("3.", "Date of birth", "(dd/mm/yyyy)", "DateOfBirth"),
+        ("4.", "Place of birth", null, "PlaceOfBirth"),
+        ("5.", "Sex at birth", null, "Sex"),
+        ("6.", "Civil status", null, "CivilStatus"),
+        ("7.", "Height (m)", null, "Height"),
+        ("8.", "Weight (kg)", null, "Weight"),
+        ("9.", "Blood type", null, "BloodType"),
+        ("10.", "UMID ID No.", null, "UmidNo"),
+        ("11.", "PAG-IBIG ID No.", null, "PagibigNo"),
+        ("12.", "PhilHealth No.", null, "PhilhealthNo"),
+        ("13.", "PhilSys Card Number (PCN)", null, "PhilsysCardNo"),
+        ("14.", "TIN No.", null, "TinNo"),
+        ("15.", "Agency Employee No.", null, "AgencyEmployeeNo"),
+    ];
+
+    // Square tick box bound to a Personal[...] value (radio semantics: one choice per field).
+    void Choice(string field, string value, string text)
+    {
+        <label class="pds-choice">
+            <input type="radio" class="pds-check" name="@(ro ? null : $"Personal[{field}]")" value="@value" checked="@(V(field) == value)" disabled="@ro" />
+            <span>@text</span>
+        </label>
+    }
+
+    void Error(string field)
+    {
+        if (Err(field) is { } message)
+        {
+            <span class="pds-error">@message</span>
+        }
+    }
+
+    // Region + the six address boxes of items 17/18, captioned like the form.
+    async Task Address(string p)
+    {
+        <div class="pds-grid h-full grid-cols-1 @@md:grid-cols-2" @HtmlAttr.Optional("data-psgc", ro ? null : "") @HtmlAttr.Optional("data-psgc-fallback", ro ? null : "text")>
+            <div class="pds-sub @@md:col-span-2"><partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@M(p + "Region", "Region")" /></div>
+            <div class="pds-sub"><partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@M(p + "HouseNo", "House/Block/Lot No.")" /></div>
+            <div class="pds-sub"><partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@M(p + "Street", "Street")" /></div>
+            <div class="pds-sub"><partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@M(p + "Subdivision", "Subdivision/Village")" /></div>
+            <div class="pds-sub"><partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@M(p + "Barangay", "Barangay")" /></div>
+            <div class="pds-sub"><partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@M(p + "City", "City/Municipality")" /></div>
+            <div class="pds-sub"><partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@M(p + "Province", "Province")" /></div>
+        </div>
+    }
+}
+
+@if (!ro)
+{
+    <p class="text-xs text-slate-500">
+        Type in the white boxes. Items marked <span class="pds-req">*</span> are required. New accounts start with 01/01/2000 and Female; please correct them.
+    </p>
+}
+
+<div class="@@container">
+    <div class="pds-sheet">
+        <div class="pds-sheet-title">
+            <h3>I. Personal information</h3>
+            @if (!ro)
+            {
+                <p>Name comes from your account. Ask HR if it needs correcting.</p>
+            }
+        </div>
+
+        <div class="@Sheet">
+            @* ---------------------------------------------------------------- 1–2. Name (from the account) *@
+            <div class="pds-label @At(1, 1)"><span class="pds-no">1.</span><span class="pds-label-text">Surname</span></div>
+            <div class="pds-value @At(2, 1, colSpan: 3)"><div class="pds-text font-semibold">@Upper(w.Data.LastName)</div></div>
+
+            <div class="pds-label @At(1, 2)"><span class="pds-no">2.</span><span class="pds-label-text">First name</span></div>
+            <div class="pds-value @At(2, 2, colSpan: 3)">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="pds-text font-semibold">@Upper(w.Data.FirstName)</div>
+                    <div class="flex items-stretch overflow-hidden rounded-md border border-slate-300 text-xs">
+                        <span class="grid place-items-center bg-slate-100 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-600">Name extension (Jr., Sr.)</span>
+                        <span class="grid min-w-14 place-items-center px-3 py-1 text-sm font-semibold @(string.IsNullOrWhiteSpace(w.Data.Suffix) ? "text-slate-400" : "text-slate-900")">@Upper(w.Data.Suffix)</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="pds-label @At(1, 3)"><span class="pds-no"></span><span class="pds-label-text">Middle name</span></div>
+            <div class="pds-value @At(2, 3, colSpan: 3)"><div class="pds-text font-semibold @(string.IsNullOrWhiteSpace(w.Data.MiddleName) ? "text-slate-400" : "")">@Upper(w.Data.MiddleName)</div></div>
+
+            @* ---------------------------------------------------------------- 3–15 *@
+            @for (var i = 0; i < left.Length; i++)
+            {
+                var (no, label, sub, field) = left[i];
+                var row = 4 + i;
+                <div class="pds-label @At(1, row)" id="pds-l-@field">
+                    <span class="pds-no">@no</span>
+                    <span class="pds-label-text">@(label)@Mark(field)@if (sub is not null) {
+                        <small>@sub</small>
+                    }
+                </span>
+            </div>
+
+            switch (field)
+            {
+                case "Sex":
+                    <div class="pds-value @At(2, row)" role="radiogroup" aria-labelledby="pds-l-@field">
+                        <div class="flex flex-wrap gap-x-8 gap-y-2 px-2 py-1.5">
+                            @{
+                                Choice("Sex", "1", "Male"); Choice("Sex", "0", "Female");
+                            }
+                        </div>
+                        @{
+                            Error("Sex");
+                        }
+                    </div>
+                    break;
+
+                case "CivilStatus":
+                    <div class="pds-value @At(2, row)" role="radiogroup" aria-labelledby="pds-l-@field">
+                        <div class="grid grid-cols-2 gap-x-3 gap-y-2 px-2 py-2 @@md:gap-x-6">
+                            @{
+                                Choice("CivilStatus", "Single", "Single"); Choice("CivilStatus", "Married", "Married");
+                            }
+                            @{
+                                Choice("CivilStatus", "Widowed", "Widowed"); Choice("CivilStatus", "Separated", "Separated");
+                            }
+                            <div class="col-span-2 flex items-center gap-2">
+                                @{
+                                    Choice("CivilStatus", "Others", "Other/s:");
+                                }
+                                @if (ro)
+                                {
+                                    <span class="text-sm text-slate-900">@(V("CivilStatus") == "Others" ? V("CivilStatusOther") : null)</span>
+                                }
+                                else
+                                {
+                                    <fieldset class="pds-fieldset min-w-0 flex-1 border-b border-slate-300" data-enable-if="Personal[CivilStatus]=Others">
+                                        <partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@M("CivilStatusOther")" />
+                                    </fieldset>
+                                }
+                            </div>
+                        </div>
+                        @{
+                            Error("CivilStatus");
+                        }
+                    </div>
+                    break;
+
+                default:
+                    <div class="pds-value @At(2, row)">
+                        <partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@M(field)" />
+                    </div>
+                    break;
+            }
+        }
+
+        @* ---------------------------------------------------------------- 16. Citizenship (rows of items 3–5) *@
+        <div class="pds-label @At(3, 4, rowSpan: 3)" id="pds-l-Citizenship">
+            <span class="pds-no">16.</span>
+            <span class="pds-label-text">@("Citizenship")@Mark("Citizenship")<small class="mt-3">If holder of dual citizenship, please indicate the details.</small></span>
+        </div>
+        <div class="pds-value @At(4, 4, rowSpan: 3) justify-start gap-2 py-2">
+            <div class="flex flex-wrap gap-x-8 gap-y-2 px-2" role="radiogroup" aria-labelledby="pds-l-Citizenship">
+                @{
+                    Choice("Citizenship", "1", "Filipino"); Choice("Citizenship", "2", "Dual Citizenship");
+                }
+            </div>
+            @{
+                Error("Citizenship");
+            }
+            <fieldset class="pds-fieldset space-y-2" @HtmlAttr.Optional("data-enable-if", ro ? null : "Personal[Citizenship]=2")>
+                <div class="flex flex-wrap gap-x-6 gap-y-2 px-2 @@md:pl-24" role="radiogroup" aria-label="Dual citizenship by">
+                    @{
+                        Choice("CitizenshipType", "By Birth", "by birth"); Choice("CitizenshipType", "By Naturalization", "by naturalization");
+                    }
+                </div>
+                @{
+                    Error("CitizenshipType");
+                }
+                <p class="px-2 text-center text-xs text-slate-600">Pls. indicate country:</p>
+                <div class="mx-1 rounded-md border border-slate-300">
+                    <partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@M("CountryId")" />
+                </div>
+            </fieldset>
+        </div>
+
+        @* ---------------------------------------------------------------- 17. Residential address (rows of items 6–8) *@
+        <div class="pds-label @At(3, 7, rowSpan: 2)"><span class="pds-no">17.</span><span class="pds-label-text">@("Residential address")@Mark("ResRegion")</span></div>
+        <div class="pds-value p-0 @At(4, 7, rowSpan: 2)">
+            @{
+                await Address("Res");
+            }
+        </div>
+        <div class="pds-label @At(3, 9) items-center @@2xl:justify-center"><span class="pds-label-text @@2xl:flex-none">Zip code</span></div>
+        <div class="pds-value @At(4, 9)">
+            <partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@M("ResZipcode")" />
+        </div>
+
+        @* ---------------------------------------------------------------- 18. Permanent address (rows of items 9–12) *@
+        <div class="pds-label @At(3, 10, rowSpan: 3)">
+            <span class="pds-no">18.</span>
+            <span class="pds-label-text">Permanent address</span>
+            @if (!ro)
+            {
+                <label class="pds-choice mt-3 basis-full text-xs font-medium normal-case tracking-normal text-slate-700">
+                    <input type="checkbox" name="sameAsResidential" value="true" checked="@same" class="pds-check" />
+                    <span>Same as residential</span>
+                </label>
+            }
+        </div>
+        <div class="pds-value p-0 @At(4, 10, rowSpan: 3)">
+            @if (ro)
+            {
+                await Address("Perm");
+            }
+            else
+            {
+                <div class="grid h-full place-items-center px-4 py-6 text-center text-sm text-slate-500" data-show-if="sameAsResidential=true">
+                    Same as the residential address. Untick “Same as residential” to enter a different one.
+                </div>
+                <div class="h-full" data-show-if="sameAsResidential=false">
+                    @{
+                        await Address("Perm");
+                    }
+                </div>
+            }
+        </div>
+        <div class="pds-label @At(3, 13) items-center @@2xl:justify-center"><span class="pds-label-text @@2xl:flex-none">Zip code</span></div>
+        <div class="pds-value @At(4, 13)">
+            @if (ro)
+            {
+                <partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@M("PermZipcode")" />
+            }
+            else
+            {
+                <div class="pds-text text-slate-400" data-show-if="sameAsResidential=true">Same as residential</div>
+                <div data-show-if="sameAsResidential=false">
+                    <partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@M("PermZipcode")" />
+                </div>
+            }
+        </div>
+
+        @* ---------------------------------------------------------------- 19–21. Contact (rows of items 13–15) *@
+        <div class="pds-label @At(3, 14)"><span class="pds-no">19.</span><span class="pds-label-text">Telephone No.</span></div>
+        <div class="pds-value @At(4, 14)"><partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@M("TelephoneNo")" /></div>
+
+        <div class="pds-label @At(3, 15)"><span class="pds-no">20.</span><span class="pds-label-text">Mobile No.</span></div>
+        <div class="pds-value @At(4, 15)"><partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@M("MobileNo")" /></div>
+
+        <div class="pds-label @At(3, 16)"><span class="pds-no">21.</span><span class="pds-label-text">E-mail address <small class="inline">(if any)</small></span></div>
+        <div class="pds-value @At(4, 16)"><partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@M("EmailAddress")" /></div>
+    </div>
+</div>
+</div>
+
+@if (!ro)
+{
+    <p class="text-xs text-slate-500">Mobile No. or e-mail address is required. Blank boxes print as N/A on the form.</p>
+}

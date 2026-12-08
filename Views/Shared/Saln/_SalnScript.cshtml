@@ -1,0 +1,74 @@
+﻿@* Live subtotals, net worth and children's ages while the SALN is being filled in. Amounts are tidied to 1,234.00 on leaving the box. *@
+<script>
+    (() => {
+        const form = document.querySelector("[data-saln-form]");
+        if (!form) return;
+
+        const money = new Intl.NumberFormat("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const parse = value => {
+            const text = String(value ?? "").replace(/php|₱|,|\s/gi, "");
+            if (!/^\d*\.?\d*$/.test(text) || text === "" || text === ".") return null;
+            return Number(text);
+        };
+        const sum = kind => [...form.querySelectorAll(`[data-sum="${kind}"]`)]
+            .filter(input => !input.disabled)
+            .reduce((total, input) => total + (parse(input.value) ?? 0), 0);
+
+        const asOf = () => {
+            const compliance = form.querySelector("[name=ComplianceType]:checked")?.value;
+            if (compliance === "Annual") {
+                const year = parseInt(form.querySelector("[name=AnnualYear]")?.value ?? "", 10);
+                return year > 1900 ? new Date(year, 11, 31) : null;
+            }
+            const date = form.querySelector("[name=AsOfDate]")?.value;
+            return date ? new Date(date + "T00:00:00") : null;
+        };
+
+        const ageOn = (born, on) => {
+            let age = on.getFullYear() - born.getFullYear();
+            if (on.getMonth() < born.getMonth() || (on.getMonth() === born.getMonth() && on.getDate() < born.getDate())) age--;
+            return age;
+        };
+
+        const setTotal = (key, value) => {
+            const el = form.querySelector(`[data-total="${key}"]`);
+            if (!el) return;
+            el.textContent = money.format(value);
+            if (key === "net") {
+                el.classList.toggle("text-rose-700", value < 0);
+                el.classList.toggle("text-slate-900", value >= 0);
+            }
+        };
+
+        const update = () => {
+            const real = sum("real"), personal = sum("personal"), liabilities = sum("liabilities");
+            setTotal("real", real);
+            setTotal("personal", personal);
+            setTotal("assets", real + personal);
+            setTotal("liabilities", liabilities);
+            setTotal("net", real + personal - liabilities);
+
+            const on = asOf();
+            form.querySelectorAll("[data-list-row]").forEach(row => {
+                const dob = row.querySelector("[data-dob]");
+                const out = row.querySelector("[data-age]");
+                if (!dob || !out) return;
+                const born = dob.value ? new Date(dob.value + "T00:00:00") : null;
+                const age = born && on ? ageOn(born, on) : null;
+                out.textContent = age === null ? "" : String(age);
+                out.classList.toggle("text-rose-600", age !== null && (age < 0 || age >= 18));
+                out.title = age !== null && age >= 18 ? "18 or older on the SALN date: not listed" : "";
+            });
+        };
+
+        form.addEventListener("input", update);
+        form.addEventListener("change", update);
+        form.addEventListener("focusout", e => {
+            const input = e.target;
+            if (!input.matches?.("[data-money]")) return;
+            const value = parse(input.value);
+            if (value !== null) input.value = money.format(value);
+        });
+        update();
+    })();
+</script>

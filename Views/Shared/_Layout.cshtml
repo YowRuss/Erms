@@ -1,0 +1,101 @@
+@inject Microsoft.Extensions.Options.IOptions<AppOptions> AppConfig
+@{
+    var app = AppConfig.Value;
+    var fullName = User.FindFirst(ErmsClaims.FullName)?.Value ?? User.Identity?.Name ?? string.Empty;
+    var roleLabel = User.FindFirst(ErmsClaims.RoleLabel)?.Value;
+    var initials = string.Concat(fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .Where(p => char.IsLetter(p[0])).Take(2).Select(p => p[0]));
+}
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <partial name="_Head" />
+    @await RenderSectionAsync("Head", required: false)
+</head>
+<body class="h-full bg-slate-50 font-sans text-slate-800 antialiased">
+    <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:shadow">Skip to content</a>
+
+    <!-- Sidebar -->
+    <aside id="sidebar" data-sidebar
+           class="fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col bg-brand-950 text-brand-100 transition-transform duration-200 lg:translate-x-0">
+        <div class="flex h-16 shrink-0 items-center gap-3 border-b border-white/10 px-5">
+            <div class="grid h-9 w-9 place-items-center rounded-lg bg-gold-400 text-sm font-bold tracking-tight text-brand-950">ER</div>
+            <div class="min-w-0 leading-tight">
+                <p class="text-sm font-semibold tracking-wide text-white">@app.Name</p>
+                <p class="truncate text-[11px] text-brand-300">@app.OrganizationName</p>
+            </div>
+            <button type="button" class="ml-auto rounded-md p-1.5 text-brand-300 hover:bg-white/10 hover:text-white lg:hidden" data-sidebar-close aria-label="Close menu">
+                @Icons.Render("x", "h-5 w-5")
+            </button>
+        </div>
+
+        <nav class="flex-1 space-y-6 overflow-y-auto px-3 py-5" aria-label="Main">
+            <partial name="_SidebarNav" />
+        </nav>
+
+        <div class="border-t border-white/10 px-5 py-4 text-[11px] leading-relaxed text-brand-300">
+            Employee Records Management System
+        </div>
+    </aside>
+    <div class="fixed inset-0 z-30 hidden bg-slate-900/50 lg:hidden" data-sidebar-overlay></div>
+
+    <div class="flex min-h-full flex-col lg:pl-64">
+        <!-- Top bar -->
+        <header class="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6 lg:px-8">
+            <button type="button" class="-ml-1 rounded-md p-2 text-slate-500 hover:bg-slate-100 lg:hidden" data-sidebar-open aria-label="Open menu">
+                @Icons.Render("menu", "h-5 w-5")
+            </button>
+
+            <div class="min-w-0 flex-1">
+                <p class="truncate text-[15px] font-semibold text-slate-900">@ViewData["Title"]</p>
+            </div>
+
+            <details class="relative" data-dropdown>
+                <summary class="flex cursor-pointer list-none items-center gap-2.5 rounded-full py-1 pl-1 pr-2 hover:bg-slate-100 [&::-webkit-details-marker]:hidden">
+                    <span class="grid h-8 w-8 place-items-center rounded-full bg-brand-100 text-xs font-semibold text-brand-800">@initials</span>
+                    <span class="hidden text-left leading-tight sm:block">
+                        <span class="block max-w-[14rem] truncate text-sm font-medium text-slate-800">@fullName</span>
+                        <span class="block text-[11px] text-slate-500">@roleLabel</span>
+                    </span>
+                    @Icons.Render("chevron-down", "h-4 w-4 text-slate-400")
+                </summary>
+                <div class="absolute right-0 mt-2 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-lg shadow-slate-900/5">
+                    <div class="px-3 py-2.5">
+                        <p class="truncate text-sm font-medium text-slate-900">@fullName</p>
+                        <p class="truncate text-xs text-slate-500">@User.Identity?.Name · @roleLabel</p>
+                    </div>
+                    <div class="my-1 h-px bg-slate-100"></div>
+                    @* Every role has an account, and somewhere to set their own recovery e-mail. *@
+                    <a asp-controller="MyProfile" asp-action="Index"
+                       class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">
+                        @Icons.Render("id-card", "h-4 w-4 text-slate-400") My Profile
+                    </a>
+                    <div class="my-1 h-px bg-slate-100"></div>
+                    <a asp-controller="Account" asp-action="ChangePassword"
+                       class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">
+                        @Icons.Render("lock", "h-4 w-4 text-slate-400") Change password
+                    </a>
+                    <form asp-controller="Account" asp-action="Logout" method="post">
+                        <button type="submit" class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-rose-600 hover:bg-rose-50">
+                            @Icons.Render("logout", "h-4 w-4") Sign out
+                        </button>
+                    </form>
+                </div>
+            </details>
+        </header>
+
+        <main id="main" class="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+            <partial name="_Alerts" />
+            @RenderBody()
+        </main>
+
+        <footer class="border-t border-slate-200 px-4 py-4 text-center text-xs text-slate-400 sm:px-6 lg:px-8">
+            &copy; @DateTime.Now.Year @app.OrganizationName · @app.Name
+        </footer>
+    </div>
+
+    <partial name="_ConfirmModal" />
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

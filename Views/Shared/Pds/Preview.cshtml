@@ -1,0 +1,6 @@
+﻿@* The whole page is Views/Shared/_XlsxPreviewPage.cshtml; this only supplies the model. *@
+@model PdsPreviewViewModel
+@{
+    Layout = null;
+}
+<partial name="~/Views/Shared/_XlsxPreviewPage.cshtml" model="Model.ToPreviewPage()" />

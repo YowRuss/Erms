@@ -1,0 +1,106 @@
+﻿@* One employee's Service Record: what the printed form still needs, preview/download, then the table. *@
+@model ServiceRecordEditViewModel
+@inject IAppClock Clock
+@{
+    var m = Model;
+    var modelState = ViewContext.ViewData.ModelState;
+    var fieldErrorCount = modelState.Where(kv => kv.Key.Length > 0).Sum(kv => kv.Value?.Errors.Count ?? 0);
+    var formErrors = modelState.TryGetValue(string.Empty, out var entry) ? entry.Errors.Select(e => e.ErrorMessage).ToList() : [];
+    var hasErrors = fieldErrorCount > 0 || formErrors.Count > 0;
+    var open = m.Form.Rows.LastOrDefault(r => string.IsNullOrWhiteSpace(r.DateTo));
+}
+
+<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div class="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-base font-semibold text-slate-900">Service Record</h2>
+                <span class="@Badges.Base bg-slate-100 text-slate-600 ring-slate-500/20">
+                    @m.Form.Rows.Count @(m.Form.Rows.Count == 1 ? "line" : "lines")
+                </span>
+                @if (m.ReadOnly)
+                {
+                    <span class="@Badges.Base bg-slate-100 text-slate-600 ring-slate-500/20">@Icons.Render("eye", "h-3.5 w-3.5") Read-only</span>
+                }
+            </div>
+            <p class="mt-1 text-sm text-slate-500">
+                @if (open is not null)
+                {
+                    <span>Current: <strong class="text-slate-700">@open.Designation</strong> at @(open.StationPlace ?? "—")</span>
+                }
+                else if (m.Form.Rows.Count > 0)
+                {
+                    <span>No open appointment — the last line has an end date.</span>
+                }
+                else
+                {
+                    <span>Appointments, promotions and salary adjustments are recorded here.</span>
+                }
+                @if (m.UpdatedAt is DateTime at)
+                {
+                    <span>· last saved @Clock.ToLocal(at).ToString("MMM d, yyyy h:mm tt")</span>
+                }
+            </p>
+            @if (m.ReadOnly && m.Employee is null)
+            {
+                <p class="mt-1 text-sm text-slate-500">HR keeps this record. Tell them if a line is wrong or missing.</p>
+            }
+        </div>
+        <div class="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row">
+            @if (m.TemplateUrl is not null)
+            {
+                <a href="@m.TemplateUrl" class="btn btn-ghost" title="Edit the letterhead, wording and signatory printed on every Service Record">
+                    @Icons.Render("pencil", "h-4 w-4") Edit template
+                </a>
+            }
+            <a href="@m.PreviewUrl" class="btn btn-secondary" title="See the filled Service Record form, then download it as Excel">
+                @Icons.Render("eye", "h-4 w-4") Preview &amp; download
+            </a>
+        </div>
+    </div>
+    @if (m.Missing.Count > 0)
+    {
+        <div class="flex items-start gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3 text-sm text-slate-600" data-sr-missing>
+            @Icons.Render("alert", "mt-0.5 h-4 w-4 shrink-0 text-amber-500")
+            <p>The printed form still needs: @string.Join("; ", m.Missing).</p>
+        </div>
+    }
+</section>
+
+@if (m.ReadOnly)
+{
+    <div class="mt-6">
+        <partial name="~/Views/Shared/ServiceRecord/_ServiceRecordForm.cshtml" model="m" />
+    </div>
+}
+else
+{
+    <form method="post" action="@m.SaveUrl" asp-antiforgery="true" novalidate class="mt-6" data-service-record-form
+          data-dirty-guard="@(m.HasPostedValues ? "dirty" : "clean")">
+        @if (hasErrors)
+        {
+            <div class="mb-5 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-3 text-sm text-rose-800" role="alert" data-sr-errors>
+                <p class="flex items-center gap-2 font-semibold">
+                    @Icons.Render("alert", "h-4 w-4 shrink-0")
+                    @(fieldErrorCount > 0 ? $"Not saved. Fix the {fieldErrorCount} highlighted item{(fieldErrorCount == 1 ? "" : "s")} below." : "Not saved.")
+                </p>
+                @if (formErrors.Count > 0)
+                {
+                    <ul class="mt-1 list-disc space-y-0.5 pl-9">
+                        @foreach (var message in formErrors)
+                        {
+                            <li>@message</li>
+                        }
+                    </ul>
+                }
+            </div>
+        }
+
+        <partial name="~/Views/Shared/ServiceRecord/_ServiceRecordForm.cshtml" model="m" />
+
+        <div class="sticky bottom-0 z-10 mt-6 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white/95 px-3 py-2.5 shadow-lg backdrop-blur sm:justify-between sm:px-5 sm:py-3">
+            <p class="hidden text-xs text-slate-500 sm:block">Lines must run in order without overlapping. Leave the last "To" blank for the current appointment.</p>
+            <button type="submit" class="btn btn-primary flex-1 sm:flex-none">@Icons.Render("check-circle", "h-4 w-4") Save service record</button>
+        </div>
+    </form>
+}

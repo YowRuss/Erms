@@ -1,0 +1,14 @@
+﻿@model PdsWorkspaceViewModel
+@{
+    ViewData["Title"] = $"My PDS · {Model.ActiveTab.Title}";
+}
+
+<div class="mb-6 flex flex-col gap-1">
+    <h1 class="text-2xl font-semibold tracking-tight text-slate-900">My Personal Data Sheet</h1>
+    <p class="text-sm text-slate-500">
+        Fill in each section and press <span class="font-medium text-slate-700">Save</span>. HR can view your PDS but only you can change it.
+        Leave blank anything that does not apply to you; it prints as N/A.
+    </p>
+</div>
+
+<partial name="~/Views/Shared/Pds/_PdsWorkspace.cshtml" model="Model" />

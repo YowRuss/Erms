@@ -1,0 +1,32 @@
+﻿@model PdsWorkspaceViewModel
+@{
+    var w = Model;
+    var key = w.ActiveTab.Key;
+    var list = PdsSchema.List(key);
+}
+
+@switch (key)
+{
+    case "personal":
+        <partial name="~/Views/Shared/Pds/_PdsPersonalForm.cshtml" model="w" />
+        break;
+
+    case "family":
+        <partial name="~/Views/Shared/Pds/_PdsFamilyForm.cshtml" model="w" />
+        break;
+
+    case "questions":
+        <partial name="~/Views/Shared/Pds/_PdsQuestions.cshtml" model="w" />
+        break;
+
+    case "page4":
+        <partial name="~/Views/Shared/Pds/_PdsPage4.cshtml" model="w" />
+        break;
+
+    default:
+        if (list is not null)
+        {
+            <partial name="~/Views/Shared/Pds/_PdsList.cshtml" model="new PdsListModel(w, list)" />
+        }
+        break;
+}

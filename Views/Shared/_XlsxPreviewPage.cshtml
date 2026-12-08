@@ -1,0 +1,174 @@
+﻿@* The filled workbook drawn page by page, like a PDF viewer: zoom, print / save as PDF, download the workbook. *@
+@model XlsxPreviewViewModel
+@{
+    Layout = null;
+    ViewData["Title"] = Model.Heading;
+    var pages = Model.Preview.Pages;
+    var first = pages.FirstOrDefault();
+    string Px(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    string In(double px) => (px / 96).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "in";
+}
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <partial name="_Head" />
+    @* Arimo has Arial's widths and Roboto Condensed stands in for Arial Narrow on phones and Macs without them. *@
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Arimo:ital,wght@0,400;0,700;1,400;1,700&family=Roboto+Condensed:ital,wght@0,400;0,700;1,400;1,700&display=swap" />
+    <style>
+        @Html.Raw(Model.Preview.Css)
+        @if (first is not null)
+        {
+            @:@@page { size: @In(first.PaperWidth) @In(first.PaperHeight); margin: 0; }
+        }
+    </style>
+</head>
+<body class="xp-viewer min-h-full bg-slate-600 font-sans antialiased">
+    <header class="xp-toolbar sticky top-0 z-20 border-b border-black/20 bg-brand-950 text-white shadow-lg">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-5">
+            <a href="@Model.BackUrl" class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-brand-100 transition hover:bg-white/10 hover:text-white">
+                @Icons.Render("chevron-left", "h-4 w-4")
+                <span class="hidden sm:inline">@Model.BackLabel</span>
+                <span class="sm:hidden">Back</span>
+            </a>
+
+            <div class="order-last flex min-w-0 basis-full items-center gap-3 sm:order-none sm:basis-auto sm:flex-1">
+                <span class="hidden h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/10 text-brand-100 sm:grid">@Icons.Render(Model.Icon, "h-5 w-5")</span>
+                <div class="min-w-0">
+                    <p class="truncate text-sm font-semibold">@Model.Heading</p>
+                    <p class="truncate text-xs text-brand-300">
+                        @Model.Subtitle · @pages.Count @(pages.Count == 1 ? "page" : "pages") · @Model.FileName
+                    </p>
+                </div>
+            </div>
+
+            <div class="ml-auto flex items-center gap-2 sm:ml-0">
+                @if (pages.Count > 0)
+                {
+                    <div class="flex items-center rounded-lg bg-white/10 p-0.5" role="group" aria-label="Zoom">
+                        <button type="button" data-zoom="out" class="grid h-8 w-8 place-items-center rounded-md transition hover:bg-white/15" aria-label="Zoom out" title="Zoom out">
+                            <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14" /></svg>
+                        </button>
+                        <button type="button" data-zoom="fit" class="h-8 min-w-14 rounded-md px-1.5 text-xs font-semibold tabular-nums transition hover:bg-white/15" title="Fit to width" data-zoom-label>100%</button>
+                        <button type="button" data-zoom="in" class="grid h-8 w-8 place-items-center rounded-md transition hover:bg-white/15" aria-label="Zoom in" title="Zoom in">
+                            <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                        </button>
+                    </div>
+                    <span class="hidden min-w-20 text-center text-xs tabular-nums text-brand-200 lg:inline" data-page-indicator aria-live="polite">Page 1 of @pages.Count</span>
+                    <button type="button" data-print class="inline-flex h-9 items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 text-sm font-semibold transition hover:bg-white/20" title="Print, or choose “Save as PDF” as the printer">
+                        <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><path d="M6 14h12v7H6z" /></svg>
+                        <span class="hidden md:inline">Print / Save as PDF</span>
+                    </button>
+                }
+                <a href="@Model.DownloadUrl" class="inline-flex h-9 items-center gap-2 rounded-lg bg-gold-400 px-3 text-sm font-semibold text-brand-950 shadow-sm transition hover:bg-gold-300" download="@Model.FileName">
+                    @Icons.Render("download", "h-4 w-4")
+                    <span>Download <span class="hidden sm:inline">Excel</span></span>
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <main id="pages" class="xp-pages flex flex-col items-center gap-3 px-3 py-6 sm:px-6" data-paper-width="@Px(pages.Count == 0 ? 0 : pages.Max(p => p.PaperWidth))">
+        <p class="xp-note max-w-2xl text-center text-xs text-slate-200">
+            This is how the downloaded file prints. Check it, then use <strong>Download Excel</strong>, or <strong>Print / Save as PDF</strong> for a PDF copy.
+        </p>
+
+        @if (pages.Count == 0)
+        {
+            <div class="mt-10 max-w-md rounded-2xl bg-white p-6 text-center shadow-lg">
+                <p class="font-semibold text-slate-900">The preview could not be drawn</p>
+                <p class="mt-1 text-sm text-slate-600">@Model.FallbackNote</p>
+            </div>
+        }
+
+        @for (var i = 0; i < pages.Count; i++)
+        {
+            var p = pages[i];
+            <section class="xp-sheetwrap" aria-label="Page @(i + 1) of @pages.Count" data-page="@(i + 1)">
+                <div class="xp-page" style="width:@(Px(p.PaperWidth))px;height:@(Px(p.PaperHeight))px">
+                    <div class="xp-place" style="left:@(Px(p.OffsetX))px;top:@(Px(p.OffsetY))px;transform:scale(@p.Scale.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture))">
+                        @Html.Raw(p.Html)
+                    </div>
+                </div>
+                <p class="xp-caption mt-2 text-center text-xs text-slate-300">Page @(i + 1) of @pages.Count</p>
+            </section>
+        }
+    </main>
+
+    <script>
+        (() => {
+            const pagesEl = document.getElementById("pages");
+            const label = document.querySelector("[data-zoom-label]");
+            const paperWidth = parseFloat(pagesEl.dataset.paperWidth || "0");
+            const steps = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2];
+            let zoom = 1;
+
+            const fitZoom = () => paperWidth ? Math.max(0.2, (pagesEl.clientWidth - 24) / paperWidth) : 1;
+            const setZoom = z => {
+                zoom = Math.min(3, Math.max(0.2, z));
+                pagesEl.style.setProperty("--zoom", zoom.toFixed(3));
+                if (label) label.textContent = Math.round(zoom * 100) + "%";
+            };
+
+            document.addEventListener("click", e => {
+                const button = e.target.closest("[data-zoom]");
+                if (button) {
+                    const kind = button.dataset.zoom;
+                    if (kind === "fit") setZoom(fitZoom());
+                    else if (kind === "in") setZoom(steps.find(s => s > zoom + 0.001) ?? zoom * 1.25);
+                    else setZoom([...steps].reverse().find(s => s < zoom - 0.001) ?? zoom / 1.25);
+                }
+
+                if (e.target.closest("[data-print]")) window.print();
+            });
+
+            setZoom(Math.min(1, fitZoom()));
+            window.addEventListener("resize", () => { if (zoom > fitZoom()) setZoom(fitZoom()); });
+
+            // Page n of N while scrolling.
+            const indicator = document.querySelector("[data-page-indicator]");
+            if (indicator && "IntersectionObserver" in window) {
+                const total = document.querySelectorAll("[data-page]").length;
+                const seen = new Map();
+                const observer = new IntersectionObserver(entries => {
+                    entries.forEach(entry => seen.set(entry.target, entry.intersectionRatio));
+                    let best = null, ratio = 0;
+                    seen.forEach((r, el) => { if (r > ratio) { ratio = r; best = el; } });
+                    if (best) indicator.textContent = `Page ${best.dataset.page} of ${total}`;
+                }, { threshold: [0, 0.25, 0.5, 0.75, 1] });
+                document.querySelectorAll("[data-page]").forEach(el => observer.observe(el));
+            }
+
+            // Text that does not fit its box (a substitute font is wider than the form's) is shrunk to fit, like the printout.
+            const shrink = (el, ratio) => {
+                const nodes = [el, ...el.querySelectorAll("*")];
+                const sizes = nodes.map(n => parseFloat(getComputedStyle(n).fontSize));
+                nodes.forEach((n, i) => { n.style.fontSize = (sizes[i] * ratio).toFixed(2) + "px"; });
+            };
+
+            const fitText = () => {
+                const lines = [];
+                document.querySelectorAll(".xp-n").forEach(n => {
+                    const box = n.parentElement;
+                    const cs = getComputedStyle(box);
+                    const avail = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+                    const need = n.firstElementChild ? n.firstElementChild.offsetWidth : n.scrollWidth;
+                    if (need > avail + 0.5 && avail > 0) lines.push([n, avail / need]);
+                });
+                document.querySelectorAll(".xp-lbl").forEach(n => {
+                    const box = n.parentElement;
+                    const avail = box.clientWidth - n.offsetLeft - 1; // the control box is the label's offset parent
+                    if (n.offsetWidth > avail + 0.5 && avail > 0) lines.push([n, avail / n.offsetWidth]);
+                });
+                lines.forEach(([n, r]) => shrink(n, Math.max(0.55, r * 0.98)));
+
+                document.querySelectorAll(".xp-w, .xp-tx").forEach(n => {
+                    const box = n.classList.contains("xp-tx") ? n : n.parentElement;
+                    for (let i = 0; i < 8 && box.scrollHeight > box.clientHeight + 1; i++) shrink(n, 0.93);
+                });
+            };
+
+            (document.fonts?.ready ?? Promise.resolve()).then(fitText);
+        })();
+    </script>
+</body>
+</html>

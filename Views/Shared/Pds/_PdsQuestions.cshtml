@@ -1,0 +1,69 @@
+﻿@model PdsWorkspaceViewModel
+@{
+    var w = Model;
+    (string Value, string Text)[] choices = [("true", "Yes"), ("false", "No")];
+}
+
+<div class="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200">
+    @foreach (var q in PdsSchema.Questions)
+    {
+        var name = $"Questions[{q.Field}]";
+        var answer = w.QuestionAnswer(q.Field);
+        var error = ViewContext.ViewData.ModelState.TryGetValue(name, out var entry) ? entry.Errors.FirstOrDefault()?.ErrorMessage : null;
+        var labelId = $"q-{q.Number}";
+
+        if (q.Intro is not null)
+        {
+            <div class="bg-slate-50 px-4 py-3 text-sm font-medium leading-relaxed text-slate-700">@q.Intro</div>
+        }
+
+        <div class="px-4 py-4 @(error is not null ? "bg-rose-50/40" : "")">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+                <p id="@labelId" class="text-sm leading-relaxed text-slate-800">@q.Text</p>
+
+                @if (w.ReadOnly)
+                {
+                    <span class="@Badges.Base shrink-0 @(answer switch { "true" => "bg-amber-50 text-amber-800 ring-amber-600/20", "false" => "bg-slate-100 text-slate-700 ring-slate-500/20", _ => "bg-rose-50 text-rose-700 ring-rose-600/20" })">
+                        @(answer switch { "true" => "Yes", "false" => "No", _ => "Not answered" })
+                    </span>
+                }
+                else
+                {
+                    <div class="flex shrink-0 gap-2" role="radiogroup" aria-labelledby="@labelId">
+                        @foreach (var (value, text) in choices)
+                        {
+                            <label class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 hover:border-slate-400 has-checked:border-brand-600 has-checked:bg-brand-50 has-checked:text-brand-800">
+                                <input type="radio" name="@name" value="@value" checked="@(answer == value)" class="h-4 w-4 accent-brand-700" />
+                                @text
+                            </label>
+                        }
+                    </div>
+                }
+            </div>
+
+            @if (error is not null)
+            {
+                <span class="field-validation-error">@error</span>
+            }
+
+            @if (q.DetailsField is not null)
+            {
+                var when = q.DetailsWhen ?? [q.Field];
+                var showIf = string.Join("|", when.Select(f => $"Questions[{f}]=true"));
+                var anyYes = when.Any(f => w.QuestionAnswer(f) == "true");
+                List<PdsField> fields = [new PdsField(q.DetailsField, q.DetailsLabel) { MaxLength = q.DetailsMaxLength, Span = "sm:col-span-12" }, .. q.Extra];
+
+                if (!w.ReadOnly || anyYes)
+                {
+                    <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-12" @HtmlAttr.Optional("data-show-if", w.ReadOnly ? null : showIf)>
+                        @foreach (var f in fields)
+                        {
+                            var field = new PdsFieldModel(f, $"Questions[{f.Name}]", w.Value("Questions", w.Data.Questions, f), w.ReadOnly, w.Countries);
+                            <partial name="~/Views/Shared/Pds/_PdsField.cshtml" model="field" />
+                        }
+                    </div>
+                }
+            }
+        </div>
+    }
+</div>

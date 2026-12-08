@@ -1,0 +1,76 @@
+﻿@model LeaveApplyViewModel
+@{
+    ViewData["Title"] = "Apply for leave";
+    var ms = ViewContext.ViewData.ModelState;
+    var fieldErrors = ms.Where(kv => kv.Key.Length > 0).Sum(kv => kv.Value?.Errors.Count ?? 0);
+    var formErrors = ms.TryGetValue(string.Empty, out var entry) ? entry.Errors.Select(e => e.ErrorMessage).ToList() : [];
+    var b = Model.Balance;
+}
+
+<div class="mb-6 flex flex-col gap-1">
+    <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Apply for leave</h1>
+    <p class="text-sm text-slate-500">
+        This is CS Form No. 6. Boxes 1 to 5 are filled in from your record; choose the type of leave, the dates,
+        and whether you are asking for commutation. HR certifies your credits and decides.
+    </p>
+</div>
+
+<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div class="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0">
+            <h2 class="text-base font-semibold text-slate-900">Your leave credits</h2>
+            <p class="mt-1 text-sm text-slate-500">Vacation and sick leave are charged against these. Statutory leaves are not.</p>
+        </div>
+        <dl class="grid shrink-0 grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4">
+            @foreach (var (label, value) in new[] { ("Vacation", b.Vacation), ("Sick", b.Sick), ("Service", b.ServiceCredits), ("Seminar", b.SeminarCredits) })
+            {
+                <div>
+                    <dt class="text-xs uppercase tracking-wide text-slate-500">@label</dt>
+                    <dd class="font-semibold tabular-nums text-slate-900">@value.ToString("0.###")</dd>
+                </div>
+            }
+        </dl>
+    </div>
+    @if (Model.Missing.Count > 0)
+    {
+        <div class="flex items-start gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3 text-sm text-slate-600">
+            @Icons.Render("alert", "mt-0.5 h-4 w-4 shrink-0 text-amber-500")
+            <p>The printed form still needs: @string.Join("; ", Model.Missing). Ask HR to add it.</p>
+        </div>
+    }
+</section>
+
+<form method="post" action="@Model.SaveUrl" asp-antiforgery="true" novalidate class="mt-6"
+      data-dirty-guard="@(Model.HasPostedValues ? "dirty" : "clean")">
+    @if (fieldErrors > 0 || formErrors.Count > 0)
+    {
+        <div class="mb-5 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-3 text-sm text-rose-800" role="alert">
+            <p class="flex items-center gap-2 font-semibold">
+                @Icons.Render("alert", "h-4 w-4 shrink-0")
+                @(fieldErrors > 0 ? $"Not filed. Fix the {fieldErrors} highlighted item{(fieldErrors == 1 ? "" : "s")} below." : "Not filed.")
+            </p>
+            @if (formErrors.Count > 0)
+            {
+                <ul class="mt-1 list-disc space-y-0.5 pl-9">
+                    @foreach (var message in formErrors)
+                    {
+                        <li>@message</li>
+                    }
+                </ul>
+            }
+        </div>
+    }
+
+    <partial name="~/Views/Shared/Leave/_LeaveForm.cshtml"
+             model="new LeaveFormContext(Model.Form, Model.Subject, Model.Today, false)" />
+
+    <div class="sticky bottom-0 z-10 mt-6 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white/95 px-3 py-2.5 shadow-lg backdrop-blur sm:justify-between sm:px-5 sm:py-3">
+        <p class="hidden text-xs text-slate-500 sm:block">Once filed it goes to HR; you cannot change it afterwards.</p>
+        <a href="@Model.BackUrl" class="btn btn-ghost hidden sm:inline-flex">Cancel</a>
+        <button type="submit" class="btn btn-primary flex-1 sm:flex-none">@Icons.Render("check-circle", "h-4 w-4") File application</button>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="~/Views/Shared/Leave/_LeaveScript.cshtml" />
+}

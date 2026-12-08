@@ -1,0 +1,19 @@
+@* Shared confirmation dialog. Any <form data-confirm="Message"> is intercepted by site.js and confirmed here. *@
+<div id="confirmModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" data-modal>
+    <div class="absolute inset-0 bg-slate-900/50" data-modal-close></div>
+    <div class="relative mx-auto mt-[18vh] w-[calc(100%-2rem)] max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="flex gap-4">
+            <div class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-rose-50 text-rose-600">
+                @Icons.Render("alert", "h-5 w-5")
+            </div>
+            <div class="min-w-0">
+                <h2 id="confirmTitle" class="text-base font-semibold text-slate-900" data-confirm-title>Are you sure?</h2>
+                <p class="mt-1.5 text-sm leading-relaxed text-slate-600" data-confirm-message></p>
+            </div>
+        </div>
+        <div class="mt-6 flex justify-end gap-2">
+            <button type="button" class="btn btn-secondary" data-modal-close>Cancel</button>
+            <button type="button" class="btn btn-danger" data-confirm-accept>Delete</button>
+        </div>
+    </div>
+</div>

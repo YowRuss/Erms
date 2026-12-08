@@ -1,0 +1,49 @@
+﻿@* Suggests the number of working days from the dates, skipping weekends. The server counts recorded holidays
+   too and is what actually validates; this only saves the employee from counting by hand. *@
+<script>
+    (() => {
+        const form = document.querySelector("[data-leave-form]")?.closest("form");
+        if (!form) return;
+
+        const field = name => form.querySelector(`[name="Form.${name}"]`);
+        const from = field("DateFrom"), to = field("DateTo"), days = field("WorkingDays");
+        const hint = form.querySelector("[data-working-days-hint]");
+        if (!from || !to || !days) return;
+
+        // The employee may type their own number; once they do, stop overwriting it.
+        let typed = days.value.trim().length > 0;
+        days.addEventListener("input", () => { typed = true; });
+
+        const weekdays = (a, b) => {
+            let n = 0;
+            for (const d = new Date(a); d <= b; d.setDate(d.getDate() + 1)) {
+                if (d.getDay() !== 0 && d.getDay() !== 6) n++;
+            }
+            return n;
+        };
+
+        const suggest = () => {
+            if (!from.value || !to.value) return;
+            // Built from local parts: toISOString() would shift the day back east of Greenwich.
+            const a = new Date(from.value + "T00:00:00");
+            const b = new Date(to.value + "T00:00:00");
+            if (isNaN(a) || isNaN(b) || b < a) return;
+
+            const n = weekdays(a, b);
+            if (!typed) days.value = String(n);
+            if (hint) {
+                hint.textContent = n === 1
+                    ? "1 weekday between those dates. Recorded holidays are taken off when you file."
+                    : `${n} weekdays between those dates. Recorded holidays are taken off when you file.`;
+            }
+        };
+
+        from.addEventListener("change", () => {
+            // A first day after the last is almost always a mistyped last day, so follow it along.
+            if (to.value && to.value < from.value) to.value = from.value;
+            suggest();
+        });
+        to.addEventListener("change", suggest);
+        suggest();
+    })();
+</script>

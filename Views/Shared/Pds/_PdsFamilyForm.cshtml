@@ -1,0 +1,217 @@
+﻿@* Section II laid out like CS Form 212 (Revised 2026) page 1: spouse (22), father (24) and mother (25) on the left,
+   children (23) on the right. Wide containers get the 3-column sheet; narrow ones stack label/answer pairs in form order. *@
+@model PdsWorkspaceViewModel
+@{
+    var w = Model;
+    var ro = w.ReadOnly;
+    var children = PdsSchema.Children;
+    var rows = w.Rows(children).ToList();
+    var empty = (IReadOnlyDictionary<string, string?>)new Dictionary<string, string?>();
+
+    // One answer box of a person block (Spouse[…], Father[…], Mother[…]); the aria-label says whose it is.
+    PdsFieldModel P(PdsGroup g, object? entity, string name, string who)
+    {
+        var f = g.Fields.First(x => x.Name == name);
+        return new(f with { Label = $"{who} {f.Label.ToLowerInvariant()}" }, $"{g.Prefix}[{name}]", w.Value(g.Prefix, entity, f), ro, w.Countries)
+        {
+            CountryNames = w.CountryNames,
+        };
+    }
+
+    // One answer box of a child row (Children[i][…]).
+    PdsFieldModel C(string index, string name, IReadOnlyDictionary<string, string?> values)
+    {
+        var f = children.Fields.First(x => x.Name == name);
+        return new(f with { Label = $"Child {f.Label.ToLowerInvariant()}" }, $"Children[{index}][{name}]", values.GetValueOrDefault(name), false, w.Countries);
+    }
+
+    // Placement on the wide 3-column sheet (container width ≥ 42rem).
+    string At(int col, int row, int rowSpan = 1, int colSpan = 1) =>
+        $"@2xl:col-start-{col} @2xl:row-start-{row}" + (rowSpan > 1 ? $" @2xl:row-span-{rowSpan}" : "") + (colSpan > 1 ? $" @2xl:col-span-{colSpan}" : "");
+    const string Sheet = "pds-grid grid-cols-[minmax(7.5rem,36%)_minmax(0,1fr)] @2xl:grid-cols-[minmax(9rem,19%)_minmax(0,1fr)_minmax(0,1.3fr)]";
+    // Children: name | date of birth (wide enough for the date picker) | remove button (edit only).
+    // Narrow sheets (phones) put the name on its own line, then date + remove.
+    var childCols = ro
+        ? "pds-grid grid-cols-[minmax(0,1fr)_minmax(7.5rem,36%)]"
+        : "pds-grid grid-cols-[minmax(0,1fr)_2.5rem] gap-y-0 @md:grid-cols-[minmax(0,1fr)_minmax(9.5rem,38%)_2.5rem] @md:gap-y-px";
+
+    // Label cell + answer cell on one sheet row. withExtension adds the "Name extension (Jr., Sr.)" box like the form.
+    async Task Row(int row, string no, string label, PdsGroup g, object? entity, string field, string who, bool withExtension = false)
+    {
+        <div class="pds-label @At(1, row)">
+            <span class="pds-no">@no</span>
+            <span class="pds-label-text">@label</span>
+        </div>
+        <div class="pds-value @At(2, row)">
+            @if (withExtension)
+            {
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <div class="min-w-0 flex-1 basis-36">
+                        <partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@P(g, entity, field, who)" />
+                    </div>
+                    <div class="flex shrink-0 items-stretch overflow-hidden rounded-md border border-slate-300">
+                        <span class="grid place-items-center bg-slate-100 px-2 py-1 text-center text-[10px] font-semibold uppercase leading-tight tracking-wide text-slate-600">Name ext.<br />(Jr., Sr.)</span>
+                        <div class="w-20">
+                            <partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@P(g, entity, "NameExtension", who)" />
+                        </div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@P(g, entity, field, who)" />
+            }
+        </div>
+    }
+
+    // One child: name | date of birth (+ remove). index is "0", "1"… or "__index__" for the add-row template.
+    async Task ChildRow(string index, IReadOnlyDictionary<string, string?> values)
+    {
+        <div class="@childCols border-b border-slate-300" data-list-row>
+            <div class="pds-value col-span-2 @@md:col-span-1">
+                <input type="hidden" name="Children[@index][Id]" value="@values.GetValueOrDefault("Id")" />
+                <partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@C(index, "ChildName", values)" />
+            </div>
+            <div class="pds-value">
+                <partial name="~/Views/Shared/Pds/_PdsCell.cshtml" model="@C(index, "DateOfBirth", values)" />
+            </div>
+            <div class="pds-value items-center px-0">
+                <button type="button" data-list-remove title="Remove this child" aria-label="Remove this child"
+                        class="grid h-8 w-8 place-items-center rounded-md text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300">
+                    @Icons.Render("trash", "h-4 w-4")
+                </button>
+            </div>
+        </div>
+    }
+}
+
+@if (!ro)
+{
+    <p class="text-xs text-slate-500">
+        Write names in full. Leave the spouse boxes blank if not applicable; blank boxes print as N/A on the form.
+    </p>
+}
+
+<div class="@@container">
+    <div class="pds-sheet">
+        <div class="pds-sheet-title">
+            <h3>II. Family background</h3>
+            @if (!ro)
+            {
+                <p>Children are also used for your SALN.</p>
+            }
+        </div>
+
+        <div class="@Sheet">
+            @* ---------------------------------------------------------------- 22. Spouse (rows 1–7) *@
+            @{
+                var spouse = PdsSchema.SpouseGroup;
+                await Row(1, "22.", "Spouse's surname", spouse, w.Data.Spouse, "Surname", "Spouse's");
+                await Row(2, "", "First name", spouse, w.Data.Spouse, "FirstName", "Spouse's", withExtension: true);
+                await Row(3, "", "Middle name", spouse, w.Data.Spouse, "MiddleName", "Spouse's");
+                await Row(4, "", "Occupation", spouse, w.Data.Spouse, "Occupation", "Spouse's");
+                await Row(5, "", "Employer / business name", spouse, w.Data.Spouse, "EmployerBusinessName", "Spouse's");
+                await Row(6, "", "Business address", spouse, w.Data.Spouse, "BusinessAddress", "Spouse's");
+                await Row(7, "", "Telephone No.", spouse, w.Data.Spouse, "TelephoneNo", "Spouse's");
+            }
+
+            @* ---------------------------------------------------------------- 23. Children (right column, rows 1–14) *@
+            <div class="pds-value col-span-2 justify-start p-0 @@2xl:col-span-1 @At(3, 1, rowSpan: 14)" role="group" aria-labelledby="pds-l-children">
+                <div class="@childCols border-b border-slate-300">
+                    <div class="pds-label @(ro ? "" : "col-span-2 @md:col-span-1")" id="pds-l-children">
+                        <span class="pds-no">23.</span>
+                        <span class="pds-label-text">
+                            Name of children
+                            <small>Write full name and list all</small>
+                        </span>
+                    </div>
+                    <div class="pds-label @(ro ? "" : "hidden @md:flex")">
+                        <span class="pds-label-text">
+                            Date of birth
+                            @if (ro)
+                            {
+                                <small>(dd/mm/yyyy)</small>
+                            }
+                        </span>
+                    </div>
+                    @if (!ro)
+                    {
+                        <div class="pds-label hidden @@md:flex" aria-hidden="true"></div>
+                    }
+                </div>
+
+                @if (ro)
+                {
+                    if (rows.Count == 0)
+                    {
+                        <div class="@childCols border-b border-slate-300">
+                            <div class="pds-value"><div class="pds-text text-slate-400">@ExportFormat.NotApplicable</div></div>
+                            <div class="pds-value"><div class="pds-text text-slate-400">@ExportFormat.NotApplicable</div></div>
+                        </div>
+                    }
+                    else
+                    {
+                        foreach (var child in rows)
+                        {
+                            var name = PdsBinder.Display(child.GetValueOrDefault("ChildName"), children.Fields[0], w.CountryNames);
+                            var born = PdsBinder.Display(child.GetValueOrDefault("DateOfBirth"), children.Fields[1], w.CountryNames);
+                            <div class="@childCols border-b border-slate-300">
+                                <div class="pds-value"><div class="pds-text">@name</div></div>
+                                <div class="pds-value"><div class="pds-text tabular-nums @(born == ExportFormat.NotApplicable ? "text-slate-400" : "")">@born</div></div>
+                            </div>
+                        }
+                    }
+                }
+                else
+                {
+                    <div data-list-editor data-prefix="Children" data-max-rows="@children.MaxRows">
+                        <div data-list-rows>
+                            @for (var i = 0; i < rows.Count; i++)
+                            {
+                                await ChildRow(i.ToString(System.Globalization.CultureInfo.InvariantCulture), rows[i]);
+                            }
+                        </div>
+
+                        <p class="@(rows.Count > 0 ? "hidden" : "") border-b border-slate-300 px-4 py-5 text-center text-sm text-slate-500" data-list-empty>
+                            No children listed. Leave this empty if you have none.
+                        </p>
+
+                        <template data-list-template>
+                            @{
+                                await ChildRow("__index__", empty);
+                            }
+                        </template>
+
+                        <div class="p-2">
+                            <button type="button" data-list-add
+                                    class="flex w-full items-center justify-center gap-2 rounded-lg border-2 border-dashed border-slate-300 px-3 py-2 text-sm font-semibold text-brand-700 transition hover:border-brand-400 hover:bg-brand-50/50">
+                                @Icons.Render("plus", "h-4 w-4") Add child
+                            </button>
+                            <p class="hidden py-1 text-center text-xs text-slate-500" data-list-limit>You have reached the limit of @children.MaxRows children.</p>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            @* ---------------------------------------------------------------- 24. Father (rows 8–10) *@
+            @{
+                var father = PdsSchema.FatherGroup;
+                await Row(8, "24.", "Father's surname", father, w.Data.Father, "Surname", "Father's");
+                await Row(9, "", "First name", father, w.Data.Father, "FirstName", "Father's", withExtension: true);
+                await Row(10, "", "Middle name", father, w.Data.Father, "MiddleName", "Father's");
+            }
+
+            @* ---------------------------------------------------------------- 25. Mother's maiden name (rows 11–14) *@
+            <div class="pds-label col-span-2 @At(1, 11, colSpan: 2)">
+                <span class="pds-no">25.</span>
+                <span class="pds-label-text">Mother's maiden name</span>
+            </div>
+            @{
+                var mother = PdsSchema.MotherGroup;
+                await Row(12, "", "Surname", mother, w.Data.Mother, "Surname", "Mother's");
+                await Row(13, "", "First name", mother, w.Data.Mother, "FirstName", "Mother's");
+                await Row(14, "", "Middle name", mother, w.Data.Mother, "MiddleName", "Mother's");
+            }
+        </div>
+    </div>
+</div>

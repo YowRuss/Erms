@@ -1,0 +1,129 @@
+@model LoginViewModel
+@{
+    ViewData["Title"] = "Sign in";
+    Layout = "_AuthLayout";
+    var retryAfter = ViewData["RetryAfterSeconds"] as int?;
+    var hasModelErrors = !ViewData.ModelState.IsValid && ViewData.ModelState.ContainsKey(string.Empty)
+                         && ViewData.ModelState[string.Empty]!.Errors.Any();
+}
+
+<!-- Header -->
+<div class="space-y-1.5 text-left">
+    <div class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700 shadow-xs ring-1 ring-slate-200/80">
+        @Icons.Render("lock", "h-5 w-5")
+    </div>
+    <h1 class="pt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Sign in to your account</h1>
+    <p class="text-sm leading-relaxed text-slate-500">
+        Enter your username, employee ID number, or corporate email.
+    </p>
+</div>
+
+<!-- Rate-Limit Alert -->
+@if (retryAfter is not null)
+{
+    <div class="mt-6 flex items-start gap-3 rounded-xl border border-amber-200/90 bg-amber-50/70 p-4 text-sm text-amber-900 shadow-xs" role="alert">
+        <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+            @Icons.Render("alert", "h-3.5 w-3.5")
+        </span>
+        <div class="space-y-0.5">
+            <p class="font-medium text-amber-950">Too many failed attempts</p>
+            <p class="text-xs text-amber-800/90">
+                Sign-in is temporarily suspended from your network. Try again in
+                <strong class="font-semibold tabular-nums text-amber-950" data-countdown="@retryAfter">@retryAfter</strong> seconds.
+            </p>
+        </div>
+    </div>
+}
+
+<!-- Validation Summary (Model-Level) -->
+@if (hasModelErrors)
+{
+    <div class="mt-5 flex items-start gap-3 rounded-xl border border-rose-200/90 bg-rose-50/70 p-3.5 text-sm text-rose-900 shadow-xs" role="alert">
+        <span class="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center text-rose-600">
+            @Icons.Render("alert-circle", "h-4 w-4")
+        </span>
+        <div asp-validation-summary="ModelOnly" class="text-xs font-medium leading-relaxed text-rose-800"></div>
+    </div>
+}
+
+<!-- Form -->
+<form asp-action="Login" method="post" class="mt-7 space-y-4" novalidate>
+    <input type="hidden" asp-for="ReturnUrl" />
+
+    <!-- Identity Input (Username / Employee ID / Email) -->
+    <div class="space-y-1">
+        <div class="relative rounded-xl shadow-2xs transition-all duration-150 focus-within:shadow-xs">
+            <input asp-for="Login"
+                   id="login-field"
+                   class="peer block w-full rounded-xl border border-slate-300 bg-white px-3.5 pt-5 pb-2 text-sm text-slate-900 placeholder-transparent transition duration-150 ease-in-out hover:border-slate-400 focus:border-brand-600 focus:outline-hidden focus:ring-3 focus:ring-brand-500/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
+                   placeholder=" "
+                   autocomplete="username"
+                   autofocus />
+            <label asp-for="Login"
+                   for="login-field"
+                   class="pointer-events-none absolute left-3.5 top-2 z-10 origin-left -translate-y-0.5 scale-75 text-xs font-medium text-slate-500 transition-all duration-150 ease-in-out peer-placeholder-shown:top-3.5 peer-placeholder-shown:scale-100 peer-placeholder-shown:text-slate-400 peer-focus:top-2 peer-focus:scale-75 peer-focus:font-semibold peer-focus:text-brand-600">
+                Username, ID, or Email
+            </label>
+        </div>
+        <span asp-validation-for="Login" class="block text-xs font-medium text-rose-600"></span>
+    </div>
+
+    <!-- Password Input -->
+    <div class="space-y-1">
+        <div class="relative rounded-xl shadow-2xs transition-all duration-150 focus-within:shadow-xs">
+            <input asp-for="Password"
+                   id="password-field"
+                   type="password"
+                   class="peer block w-full rounded-xl border border-slate-300 bg-white pr-11 pl-3.5 pt-5 pb-2 text-sm text-slate-900 placeholder-transparent transition duration-150 ease-in-out hover:border-slate-400 focus:border-brand-600 focus:outline-hidden focus:ring-3 focus:ring-brand-500/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
+                   placeholder=" "
+                   autocomplete="current-password" />
+            <label asp-for="Password"
+                   for="password-field"
+                   class="pointer-events-none absolute left-3.5 top-2 z-10 origin-left -translate-y-0.5 scale-75 text-xs font-medium text-slate-500 transition-all duration-150 ease-in-out peer-placeholder-shown:top-3.5 peer-placeholder-shown:scale-100 peer-placeholder-shown:text-slate-400 peer-focus:top-2 peer-focus:scale-75 peer-focus:font-semibold peer-focus:text-brand-600">
+                Password
+            </label>
+            <button type="button"
+                    class="absolute inset-y-0 right-0 flex items-center pr-3.5 text-slate-400 transition hover:text-slate-700 focus:text-slate-900 focus:outline-hidden"
+                    data-toggle-password
+                    aria-label="Toggle password visibility">
+                @Icons.Render("eye", "h-4 w-4")
+            </button>
+        </div>
+        <span asp-validation-for="Password" class="block text-xs font-medium text-rose-600"></span>
+    </div>
+
+    <!-- Utility Row -->
+    <div class="flex items-center justify-between pt-1">
+        <label class="group inline-flex cursor-pointer items-center gap-2">
+            <input type="checkbox"
+                   name="RememberMe"
+                   value="true"
+                   class="h-4 w-4 rounded-sm border-slate-300 text-brand-600 transition focus:ring-brand-500/25 focus:ring-offset-0" />
+            <span class="text-xs text-slate-600 group-hover:text-slate-900 select-none">Remember this device</span>
+        </label>
+
+        <a asp-action="ForgotPassword"
+           class="text-xs font-semibold text-brand-600 transition hover:text-brand-800 hover:underline focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:ring-offset-2">
+            Forgot password?
+        </a>
+    </div>
+
+    <!-- Submit Button -->
+    <button type="submit"
+            class="group mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-3 text-sm font-semibold text-white shadow-xs transition duration-150 ease-in-out hover:bg-brand-700 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:pointer-events-none disabled:opacity-50"
+            disabled="@(retryAfter is not null)"
+            data-countdown-target>
+        <span>Sign in</span>
+        @Icons.Render("arrow-right", "h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5")
+    </button>
+</form>
+
+<!-- HR Support Card / Footer -->
+<div class="mt-8 rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 text-center">
+    <p class="text-xs text-slate-500">
+        Employee accounts are provisioned centrally. If you have trouble logging in, please
+        <a href="mailto:hr-support@company.com" class="font-medium text-slate-700 underline decoration-slate-300 underline-offset-2 hover:text-slate-900">
+            contact the HR Helpdesk
+        </a>.
+    </p>
+</div>

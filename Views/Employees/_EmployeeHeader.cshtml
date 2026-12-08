@@ -1,0 +1,71 @@
+@model EmployeeHeaderModel
+@{
+    var e = Model.Employee;
+    var tabs = new (string Action, string Label, string Icon, string Title)[]
+    {
+        ("Details", "Profile", "id-card", "View Profile"),
+        ("Pds", "PDS", "clipboard", "Personal Data Sheet (CS Form 212)"),
+        ("Saln", "SALN", "scale", "SALN (Statement of Assets, Liabilities and Net Worth)"),
+        ("ServiceRecord", "Service Record", "history", "Service Record"),
+    };
+}
+
+<a asp-action="Index" class="inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-800">
+    @Icons.Render("chevron-left", "h-4 w-4") Staff Profiling
+</a>
+
+<section class="mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div class="flex flex-col gap-5 p-6 sm:flex-row sm:items-center">
+        @if (e.HasPhoto)
+        {
+            <img src="@Url.Action("Photo", new { id = e.Id })" alt="Photo of @e.FullName" class="h-16 w-16 shrink-0 rounded-2xl object-cover ring-1 ring-slate-200" />
+        }
+        else
+        {
+            <span class="grid h-16 w-16 shrink-0 place-items-center rounded-2xl text-xl font-semibold @Avatars.ColorFor(e.Id)" aria-hidden="true">@e.Initials</span>
+        }
+        <div class="min-w-0 flex-1">
+            <h1 class="truncate text-xl font-semibold tracking-tight text-slate-900">@e.FullName</h1>
+            <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500">
+                <span>ID <span class="font-mono text-slate-700">@e.Username</span></span>
+                @if (!string.IsNullOrWhiteSpace(e.AgencyEmployeeNo))
+                {
+                    <span>· Agency No. <span class="font-mono text-slate-700">@e.AgencyEmployeeNo</span></span>
+                }
+                <span>· @(e.PositionName is null ? "No position" : $"{e.PositionName} (SG {e.SalaryGrade})")</span>
+            </p>
+            <div class="mt-2 flex flex-wrap gap-1.5">
+                @if (e.PositionId is null)
+                {
+                    <span class="@Badges.Base bg-amber-50 text-amber-800 ring-amber-600/20">Unassigned</span>
+                }
+                else
+                {
+                    <span class="@Badges.ForRoleLabel(e.RoleLabel)">@e.RoleLabel</span>
+                }
+                @if (e.IsActive)
+                {
+                    <span class="@Badges.Base bg-emerald-50 text-emerald-700 ring-emerald-600/20">Active</span>
+                }
+                else
+                {
+                    <span class="@Badges.Base bg-slate-100 text-slate-600 ring-slate-500/20">Inactive / Separated</span>
+                }
+                <span class="@Badges.Base @(e.PdsStatus == PdsStatuses.Complete ? "bg-emerald-50 text-emerald-700 ring-emerald-600/20" : "bg-rose-50 text-rose-700 ring-rose-600/20")">
+                    PDS @(e.PdsStatus ?? "not started")
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <nav class="flex gap-1 overflow-x-auto border-t border-slate-100 px-4" aria-label="Employee records">
+        @foreach (var t in tabs)
+        {
+            var active = t.Action == Model.ActiveTab;
+            <a asp-action="@t.Action" asp-route-id="@e.Id" title="@t.Title"
+               class="-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-sm font-medium @(active ? "border-brand-700 text-brand-800" : "border-transparent text-slate-500 hover:text-slate-800")">
+                @Icons.Render(t.Icon, "h-4 w-4") @t.Label
+            </a>
+        }
+    </nav>
+</section>

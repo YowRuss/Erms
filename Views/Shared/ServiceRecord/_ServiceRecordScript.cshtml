@@ -1,0 +1,69 @@
+@* Live latest salary, tidy amounts, and "Continue last line": a new line that starts the day after the last one ends. *@
+<script>
+    (() => {
+        const form = document.querySelector("[data-service-record-form]");
+        if (!form) return;
+
+        const money = new Intl.NumberFormat("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const parse = value => {
+            const text = String(value ?? "").replace(/php|₱|,|\s/gi, "");
+            if (!/^\d*\.?\d*$/.test(text) || text === "" || text === ".") return null;
+            return Number(text);
+        };
+
+        const rows = () => [...form.querySelectorAll("[data-list-row]")];
+        const field = (row, name) => row.querySelector(`[name$=".${name}"]`);
+
+        const update = () => {
+            const all = rows();
+            const last = all[all.length - 1];
+            const salary = last ? parse(field(last, "Salary")?.value) : null;
+            const out = form.querySelector("[data-latest-salary]");
+            if (out) out.textContent = money.format(salary ?? 0);
+        };
+
+        form.addEventListener("input", update);
+        form.addEventListener("change", update);
+        form.addEventListener("focusout", e => {
+            const input = e.target;
+            if (!input.matches?.("[data-money]")) return;
+            const value = parse(input.value);
+            if (value !== null) input.value = money.format(value);
+        });
+
+        // Most lines repeat the one before with a new rate, so copying it is the quickest way to add one.
+        form.addEventListener("click", e => {
+            if (!e.target.closest("[data-sr-continue]")) return;
+            const before = rows();
+            const source = before[before.length - 1];
+            form.querySelector("[data-list-add]")?.click();
+
+            const after = rows();
+            const added = after[after.length - 1];
+            if (!added || !source || added === source) return;
+
+            for (const name of ["Designation", "Status", "Salary", "StationPlace", "Branch", "LeaveWithoutPay", "SeparationCause"]) {
+                const from = field(source, name), to = field(added, name);
+                if (from && to) to.value = from.value;
+            }
+
+            // The new line starts the day after the one it follows. The date is built from local parts, because
+            // toISOString() would shift it back a day everywhere east of Greenwich.
+            const base = field(source, "DateTo")?.value || field(source, "DateFrom")?.value;
+            if (base) {
+                const next = new Date(base + "T00:00:00");
+                next.setDate(next.getDate() + 1);
+                const pad = n => String(n).padStart(2, "0");
+                const start = field(added, "DateFrom");
+                if (start) start.value = `${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())}`;
+            }
+
+            field(added, "DateTo").value = "";
+            field(added, "Salary")?.focus();
+            field(added, "Salary")?.select();
+            update();
+        });
+
+        update();
+    })();
+</script>

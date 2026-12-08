@@ -1,0 +1,154 @@
+@model PositionIndexViewModel
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Positions";
+    var q = Model.Query;
+    var createUrl = Url.Action("Create", new { q.Search, q.Category, q.Page });
+    var formAction = Model.Form.Id is int formId ? Url.Action("Edit", new { id = formId, q.Search, q.Category, q.Page }) : createUrl;
+    var hasFilter = !string.IsNullOrWhiteSpace(q.Search) || !string.IsNullOrWhiteSpace(q.Category);
+}
+
+<div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+        <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Positions</h1>
+        <p class="mt-1 text-sm text-slate-500">Plantilla positions with category and salary grade. Changing a category re-classifies every employee holding it.</p>
+    </div>
+    <button type="button" class="btn btn-primary" data-modal-open="#positionModal" data-reset
+            data-modal-title="New position" data-form-action="@createUrl">
+        @Icons.Render("plus", "h-4 w-4") New position
+    </button>
+</div>
+
+<div class="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <form method="get" asp-action="Index" class="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-center">
+        <div class="relative flex-1">
+            <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">@Icons.Render("search", "h-4 w-4")</span>
+            <input type="search" name="search" value="@q.Search" placeholder="Search position name" class="input pl-9" aria-label="Search positions" />
+        </div>
+        <select name="category" class="input sm:w-48" aria-label="Category">
+            <option value="">All categories</option>
+            @foreach (var c in PositionCategories.All)
+            {
+                <option value="@c" selected="@(q.Category == c)">@c</option>
+            }
+        </select>
+        <div class="flex gap-2">
+            <button type="submit" class="btn btn-secondary">Filter</button>
+            @if (hasFilter)
+            {
+                <a asp-action="Index" class="btn btn-ghost">Clear</a>
+            }
+        </div>
+    </form>
+
+    @if (Model.Results.Items.Count == 0)
+    {
+        <div class="px-6 py-16 text-center">
+            <div class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-slate-100 text-slate-400">@Icons.Render("briefcase", "h-6 w-6")</div>
+            <p class="mt-4 font-medium text-slate-900">@(hasFilter ? "No positions match your filter" : "No positions yet")</p>
+            <p class="mt-1 text-sm text-slate-500">@(hasFilter ? "Try a different search or category." : "Add positions such as TEACHER I or ADMINISTRATIVE OFFICER II.")</p>
+        </div>
+    }
+    else
+    {
+        <div class="overflow-x-auto">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Position</th>
+                        <th scope="col">Category</th>
+                        <th scope="col" class="text-right">Salary grade</th>
+                        <th scope="col" class="text-right">Employees</th>
+                        <th scope="col" class="w-px"><span class="sr-only">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in Model.Results.Items)
+                    {
+                        var fill = JsonSerializer.Serialize(new Dictionary<string, object?>
+                        {
+                            ["Form.Id"] = p.Id,
+                            ["Form.PositionName"] = p.PositionName,
+                            ["Form.Category"] = p.Category,
+                            ["Form.SalaryGrade"] = p.SalaryGrade,
+                        });
+                        <tr>
+                            <td class="font-medium text-slate-900">@p.PositionName</td>
+                            <td><span class="@Badges.ForCategory(p.Category)">@p.Category</span></td>
+                            <td class="text-right tabular-nums">SG @p.SalaryGrade</td>
+                            <td class="text-right tabular-nums text-slate-600">@p.AssignedCount.ToString("N0")</td>
+                            <td>
+                                <div class="flex justify-end gap-1">
+                                    <button type="button" class="btn btn-ghost" title="Edit"
+                                            data-modal-open="#positionModal" data-modal-title="Edit position"
+                                            data-form-action="@Url.Action("Edit", new { id = p.Id, q.Search, q.Category, q.Page })"
+                                            data-fill="@fill">
+                                        @Icons.Render("pencil", "h-4 w-4")<span class="sr-only">Edit @p.PositionName</span>
+                                    </button>
+                                    <form asp-action="Delete" asp-route-id="@p.Id" asp-route-search="@q.Search" asp-route-category="@q.Category" asp-route-page="@q.Page"
+                                          method="post" data-confirm="Delete @p.PositionName? This cannot be undone." data-confirm-title="Delete position">
+                                        <button type="submit" class="btn btn-ghost text-rose-600 hover:bg-rose-50 hover:text-rose-700" title="Delete"
+                                                disabled="@(p.AssignedCount > 0)">
+                                            @Icons.Render("trash", "h-4 w-4")<span class="sr-only">Delete @p.PositionName</span>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        var pager = PagerModel.From(Model.Results, page => Url.Action("Index", new { q.Search, q.Category, page })!);
+        <partial name="_Pagination" model="pager" />
+    }
+</div>
+
+<!-- Create / edit modal -->
+<div id="positionModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="positionModalTitle"
+     data-modal @(Model.OpenModal ? "data-modal-autoshow" : "")>
+    <div class="absolute inset-0 bg-slate-900/50" data-modal-close></div>
+    <div class="modal-panel relative mx-auto mt-[10vh] w-[calc(100%-2rem)] max-w-lg rounded-2xl bg-white shadow-2xl">
+        <div class="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+            <h2 id="positionModalTitle" class="text-base font-semibold text-slate-900" data-modal-title>@(Model.Form.Id is null ? "New position" : "Edit position")</h2>
+            <button type="button" class="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" data-modal-close aria-label="Close">@Icons.Render("x", "h-5 w-5")</button>
+        </div>
+        <form action="@formAction" method="post" asp-antiforgery="true" class="space-y-5 px-6 py-5" novalidate>
+            <input type="hidden" asp-for="Form.Id" data-clear-on-reset />
+            <div asp-validation-summary="ModelOnly" class="form-errors"></div>
+
+            <div class="ff">
+                <input asp-for="Form.PositionName" class="ff-input uppercase" placeholder=" " autocomplete="off" maxlength="150" />
+                <label asp-for="Form.PositionName" class="ff-label"></label>
+                <span asp-validation-for="Form.PositionName"></span>
+            </div>
+
+            <div class="grid gap-5 sm:grid-cols-2">
+                <div class="ff">
+                    <select asp-for="Form.Category" class="ff-input">
+                        @foreach (var c in PositionCategories.All)
+                        {
+                            <option value="@c">@c</option>
+                        }
+                    </select>
+                    <label asp-for="Form.Category" class="ff-label">Category</label>
+                    <span asp-validation-for="Form.Category"></span>
+                </div>
+                <div class="ff">
+                    <input asp-for="Form.SalaryGrade" type="number" min="1" max="33" class="ff-input" placeholder=" " data-default="1" />
+                    <label asp-for="Form.SalaryGrade" class="ff-label"></label>
+                    <span asp-validation-for="Form.SalaryGrade"></span>
+                </div>
+            </div>
+
+            <p class="rounded-xl bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-500">
+                Names are saved in UPPERCASE. Employees holding this position become EMP-T for <em>Teaching</em> and EMP-NT for <em>Non-Teaching</em>.
+            </p>
+
+            <div class="flex justify-end gap-2 pt-1">
+                <button type="button" class="btn btn-secondary" data-modal-close>Cancel</button>
+                <button type="submit" class="btn btn-primary">Save position</button>
+            </div>
+        </form>
+    </div>
+</div>
